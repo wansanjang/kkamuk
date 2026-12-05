@@ -3,16 +3,21 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#1A1A1A">
+<meta name="theme-color" content="#FAFAF7">
 <title>까먹지마</title>
+<script>
+(function(){var t='auto';try{t=localStorage.getItem('kkamuk-theme')||'auto'}catch(e){}
+var d=t==='dark'||(t==='auto'&&window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches);
+if(d)document.documentElement.setAttribute('data-theme','dark');})();
+</script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="styles.css?v=5">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="styles.css?v=6">
 </head>
 <body>
 
-<!-- 로그인 -->
 <section id="login" class="login" hidden>
   <div class="login-box">
     <h1>까먹지마</h1>
@@ -27,108 +32,86 @@
   </div>
 </section>
 
-<!-- 앱 -->
 <div id="app" class="app" hidden>
   <aside class="side">
     <p class="brand">까먹지마</p>
-    <button class="btn primary wide" data-action="add">할 일 넣기 <span class="kbd">N</span></button>
     <nav class="side-nav">
       <button data-view="today" class="nav-item active">오늘</button>
       <button data-view="inbox" class="nav-item">수신함 <span class="badge" data-count="inbox"></span></button>
-      <button data-view="all" class="nav-item">전체 목록</button>
+      <button data-view="all" class="nav-item">전체 기록</button>
       <button data-action="settings" class="nav-item">설정</button>
     </nav>
+    <div class="side-arenas" id="side-arenas"></div>
+    <div class="sync" id="sync"></div>
   </aside>
 
   <main class="main">
-    <header class="top">
-      <p class="muted small" id="today-label"></p>
-      <h1 id="headline">불러오는 중…</h1>
-      <div class="top-row">
-        <button class="nudge" data-action="nudge">
-          <span class="nudge-t">지금 까먹고 있는 것 같아요.</span>
-          <span class="nudge-s">우선순위 별로 체크해봐요</span>
-        </button>
-        <button class="inbox-link" data-view="inbox"><span class="badge blue" data-count="inbox">0</span> 수신함 — 일복 터졌군요. <b>확인하기</b></button>
-      </div>
-      <div class="chips" id="arena-chips"></div>
-    </header>
+    <div class="topbar"><span class="mono" id="today-label"></span><span><span class="mono" id="sync-mini"></span> <button class="avatar" data-action="settings" aria-label="설정">원</button></span></div>
 
-    <!-- 오늘 -->
+    <div class="headrow">
+      <div class="summary">
+        <button data-jump="sec-today"><span class="n red" id="n-today">0</span><span class="l">오늘까지</span></button>
+        <button data-jump="sec-req"><span class="n" id="n-late">0</span><span class="l">밀리는 요청</span></button>
+        <button data-view="inbox"><span class="n blue" id="n-inbox">0</span><span class="l">수신함</span></button>
+      </div>
+      <label class="pc-capture"><span class="kbd">N</span><input id="pc-input" type="text" placeholder="떠오른 걸 던져 넣으세요 — Enter" aria-label="할 일 넣기"></label>
+    </div>
+    <nav class="arenas" id="arenas"></nav>
+
+    <section class="focus" id="focus"></section>
+
     <section id="view-today" class="view grid">
       <div class="col">
-        <section class="card">
-          <h2>오늘까지 해야 하는 것 <span class="cnt red" id="c-today"></span></h2>
-          <ul class="list" id="l-today"></ul>
-        </section>
-        <section class="card">
-          <h2>내일 미뤄도 되는 것 <span class="cnt" id="c-later"></span></h2>
-          <ul class="list" id="l-later"></ul>
-        </section>
+        <section class="sec" id="sec-today"><h2>오늘까지 <span class="c red" id="c-today"></span></h2><ul class="list" id="l-today"></ul></section>
+        <section class="sec"><h2>미뤄도 되는 것 <span class="c" id="c-later"></span></h2><ul class="list" id="l-later"></ul></section>
       </div>
       <div class="col">
-        <section class="card">
-          <h2>받은 요청 <span class="sub">Received</span><button class="link" data-action="groups">요청자 그룹 편집</button></h2>
-          <div id="l-received"></div>
-        </section>
-        <section class="card">
-          <h2>보낸 요청 <span class="sub">Requested</span><span class="cnt" id="c-requested"></span></h2>
-          <ul class="list" id="l-requested"></ul>
-        </section>
+        <section class="sec"><h2>받은 요청 <button class="link" data-action="groups">요청자 그룹</button><span class="c" id="c-received"></span></h2><div id="l-received"></div></section>
+        <section class="sec" id="sec-req"><h2>보낸 요청 <span class="c" id="c-requested"></span></h2><ul class="list" id="l-requested"></ul></section>
       </div>
       <div class="col inbox-col">
-        <section class="card">
-          <h2>수신함 <span class="cnt blue" id="c-inbox-side"></span></h2>
-          <div id="l-inbox-side"></div>
-        </section>
+        <section class="sec"><h2>수신함 <span class="c blue" id="c-inbox-side"></span></h2><div id="l-inbox-side"></div></section>
       </div>
     </section>
 
-    <!-- 수신함 -->
     <section id="view-inbox" class="view" hidden>
-      <section class="card">
-        <h2>수신함 <span class="cnt blue" id="c-inbox"></span></h2>
-        <p class="muted small">AI가 정리해 둔 건 확정만 누르세요. 아직 정리 전인 건 매시간 Claude가 정리합니다.</p>
+      <section class="sec">
+        <h2>수신함 <span class="c blue" id="c-inbox"></span></h2>
+        <p class="mono muted" style="font-size:11px;margin:0" id="inbox-sub"></p>
         <div id="l-inbox"></div>
-        <button class="btn dark wide" data-action="confirm-all" id="confirm-all" hidden>정리된 것 모두 확정</button>
+        <button class="btn primary wide" style="margin-top:14px" data-action="confirm-all" id="confirm-all" hidden>정리된 것 모두 확정</button>
       </section>
     </section>
 
-    <!-- 전체 -->
     <section id="view-all" class="view" hidden>
-      <section class="card">
-        <h2>진행 중 전체 <span class="cnt" id="c-all"></span></h2>
-        <ul class="list" id="l-all"></ul>
-      </section>
-      <section class="card">
-        <h2>언젠가</h2>
-        <ul class="list" id="l-someday"></ul>
-      </section>
-      <section class="card">
-        <h2>최근 완료</h2>
-        <ul class="list" id="l-done"></ul>
-      </section>
+      <section class="sec"><h2>진행 중 전체 <span class="c" id="c-all"></span></h2><ul class="list" id="l-all"></ul></section>
+      <section class="sec"><h2>언젠가</h2><ul class="list" id="l-someday"></ul></section>
+      <section class="sec"><h2>최근 쳐낸 것</h2><ul class="list" id="l-done"></ul></section>
     </section>
   </main>
 
-  <nav class="bottom">
-    <button data-view="today" class="active">오늘</button>
-    <button data-view="inbox">수신함 <span class="badge" data-count="inbox"></span></button>
-    <span class="fab-wrap"><button class="fab" data-action="add" aria-label="할 일 넣기">+</button></span>
-    <button data-view="all">전체</button>
-    <button data-action="settings">설정</button>
-  </nav>
+  <div class="dock">
+    <form class="capture" id="capture">
+      <input id="cap-input" type="text" placeholder="떠오른 걸 던져 넣으세요" aria-label="할 일 넣기" enterkeyhint="send">
+      <button type="button" class="mic" id="cap-mic" aria-label="말로 넣기"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"></rect><path d="M5 11a7 7 0 0 0 14 0M12 18v3"></path></svg></button>
+    </form>
+    <nav class="tabs">
+      <button data-view="today" class="active">오늘</button>
+      <button data-view="inbox">수신함<span class="badge" data-count="inbox"></span></button>
+      <button data-view="all">기록</button>
+      <button data-action="settings">설정</button>
+    </nav>
+  </div>
 </div>
 
-<!-- 시트(모달) -->
 <div id="sheet-bg" class="sheet-bg" hidden></div>
 <div id="sheet" class="sheet" hidden role="dialog" aria-modal="true"></div>
 <div id="toast" class="toast" hidden></div>
 
-<p id="boot-msg" style="padding:24px;font-family:sans-serif;color:#5C5C5C">불러오는 중…</p>
-<script src="vendor/supabase.js?v=5"></script>
-<script src="config.js?v=5"></script>
-<script type="module" src="app.js?v=5"></script>
+<p id="boot-msg" style="padding:24px;font-family:sans-serif;color:#6B6F76">불러오는 중…</p>
+<script src="vendor/supabase.js?v=6"></script>
+<script src="config.js?v=6"></script>
+<script type="module" src="app.js?v=6"></script>
 <script>setTimeout(function(){var m=document.getElementById("boot-msg");if(m&&document.getElementById("login").hidden&&document.getElementById("app").hidden){m.textContent="앱을 불러오지 못했어요. 새로고침(Ctrl+Shift+R)해 보시고, 그래도 안 되면 다른 브라우저에서 열어 주세요.";}},8000);</script>
 </body>
 </html>

@@ -15,6 +15,20 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 
 const state = { items: [], groups: [], view: 'today', arena: null, user: null };
 
+/* ---------- 테마 ---------- */
+const THEME_KEY = 'kkamuk-theme';
+const getTheme = () => { try { return localStorage.getItem(THEME_KEY) || 'auto'; } catch (_) { return 'auto'; } };
+function applyTheme(t) {
+  try { localStorage.setItem(THEME_KEY, t); } catch (_) {}
+  const dark = t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+  document.documentElement.toggleAttribute('data-theme', dark);
+  if (dark) document.documentElement.setAttribute('data-theme', 'dark');
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', dark ? '#121316' : '#FAFAF7');
+}
+matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => { if (getTheme() === 'auto') applyTheme('auto'); });
+applyTheme(getTheme());
+
 /* ---------- 날짜 ---------- */
 const pad = (n) => String(n).padStart(2, '0');
 const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -22,14 +36,15 @@ const today = () => ymd(new Date());
 const addDays = (s, n) => { const d = new Date(s + 'T00:00:00'); d.setDate(d.getDate() + n); return ymd(d); };
 const daysBetween = (a, b) => Math.round((new Date(b + 'T00:00:00') - new Date(a + 'T00:00:00')) / 86400000);
 const WD = ['일', '월', '화', '수', '목', '금', '토'];
-const fmtDate = (s) => { if (!s) return ''; const d = new Date(s + 'T00:00:00'); return `${d.getMonth() + 1}/${d.getDate()}(${WD[d.getDay()]})`; };
+const fmtDate = (s) => { if (!s) return ''; const d = new Date(s + 'T00:00:00'); return `${d.getMonth() + 1}/${d.getDate()}`; };
+const hm = (iso) => { const d = new Date(iso); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
 function dueText(it) {
   if (!it.due) return '';
   const diff = daysBetween(today(), it.due);
   if (diff < 0) return `${-diff}일 지남`;
-  if (diff === 0) return '오늘 마감';
-  if (diff === 1) return '내일 마감';
-  return `마감 ${fmtDate(it.due)}`;
+  if (diff === 0) return '오늘';
+  if (diff === 1) return '내일';
+  return fmtDate(it.due);
 }
 
 /* ---------- 토스트·시트 ---------- */
@@ -39,7 +54,7 @@ function toast(msg) {
   clearTimeout(toastTimer); toastTimer = setTimeout(() => (t.hidden = true), 2600);
 }
 function openSheet(html, onMount) {
-  const s = $('#sheet'); s.innerHTML = html; s.hidden = false; $('#sheet-bg').hidden = false;
+  const s = $('#sheet'); s.innerHTML = '<span style="width:40px;height:4px;border-radius:2px;background:var(--line);align-self:center"></span>' + html; s.hidden = false; $('#sheet-bg').hidden = false;
   onMount && onMount(s);
 }
 function closeSheet() { $('#sheet').hidden = true; $('#sheet-bg').hidden = true; $('#sheet').innerHTML = ''; }
@@ -47,15 +62,15 @@ $('#sheet-bg').addEventListener('click', closeSheet);
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') closeSheet();
   const typing = ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName);
-  if (!typing && (e.key === 'n' || e.key === 'N') && !$('#app').hidden && $('#sheet').hidden) { e.preventDefault(); openAdd(); }
+  if (!typing && (e.key === 'n' || e.key === 'N') && !$('#app').hidden && $('#sheet').hidden) {
+    e.preventDefault();
+    const pc = $('#pc-input'); if (pc && pc.offsetParent) pc.focus(); else $('#cap-input').focus();
+  }
 });
 
 /* ---------- 인증 ---------- */
 async function boot() {
-  if (!cfg.supabaseUrl || cfg.supabaseUrl.includes('YOUR_')) {
-    document.body.innerHTML = '<p style="padding:24px">설정(config.js)이 아직 비어 있습니다.</p>';
-    return;
-  }
+  if (!cfg.supabaseUrl || cfg.supabaseUrl.includes('YOUR_')) { document.body.innerHTML = '<p style="padding:24px">설정(config.js)이 아직 비어 있습니다.</p>'; return; }
   const { data } = await sb.auth.getSession();
   if (data.session) start(data.session.user); else showLogin();
   sb.auth.onAuthStateChange((_e, session) => {
@@ -120,33 +135,51 @@ async function handleShareParams() {
   if (!parts.length) return;
   history.replaceState(null, '', location.pathname);
   const raw = [...new Set(parts)].join('\n');
-  // 긴 글(통화·녹음 텍스트, 회의 메모)은 할 일만 뽑고 원문은 지운다
-  const isLong = raw.length > 400;
-  const ok = await addItem({ raw, status: 'inbox', source: isLong ? 'recording' : 'share' });
-  if (ok) toast(isLong ? '긴 글이라 할 일만 뽑고 원문은 지울게요. Claude가 곧 정리합니다.' : '수신함에 넣었어요. Claude가 곧 정리합니다.');
+  if (raw.length <= 400) {
+    if (await addItem({ raw, status: 'inbox', source: 'share' })) toast('수신함에 넣었어요. Claude가 곧 정리합니다.');
+    return;
+  }
+  openShareSheet(raw);
+}
+function openShareSheet(raw) {
+  let arena = null;
+  openSheet(`<div style="display:flex;justify-content:space-between;align-items:baseline"><h3>까먹지마에 넣기</h3><span class="mono muted" style="font-size:11px">약 ${raw.length.toLocaleString()}자</span></div>
+    <div class="notice"><b>긴 글이라 녹음으로 처리합니다</b>Claude가 약속·요청만 골라내고, 원문은 저장하지 않아요. 이 글 한 건에만 적용됩니다.</div>
+    <label>누구와의 대화예요? (선택)<input type="text" id="sh-person" placeholder="예) 한빛유통 김 과장"></label>
+    <div><p class="small muted" style="margin:0 0 6px">판 (모르면 Claude가 정해요)</p>
+      <div class="chips" id="sh-arena"><button class="chip on" data-a="">자동</button>${ARENAS.map((a) => `<button class="chip" data-a="${esc(a)}">${esc(a)}</button>`).join('')}</div></div>
+    <div style="display:grid;grid-template-columns:1fr 2fr;gap:8px"><button class="btn" id="sh-cancel">취소</button><button class="btn dark" id="sh-ok">넣기 — 정리는 Claude가</button></div>`, (s) => {
+    $$('#sh-arena .chip', s).forEach((b) => b.addEventListener('click', () => { arena = b.dataset.a || null; $$('#sh-arena .chip', s).forEach((x) => x.classList.toggle('on', x === b)); }));
+    $('#sh-cancel', s).addEventListener('click', closeSheet);
+    $('#sh-ok', s).addEventListener('click', async () => {
+      const person = $('#sh-person', s).value.trim() || null;
+      if (await addItem({ raw, status: 'inbox', source: 'recording', person, arena })) { closeSheet(); toast('넣었어요. 할 일만 뽑고 원문은 지울게요.'); }
+    });
+  });
 }
 
 /* ---------- 분류 ---------- */
 function visible(it) { return !state.arena || it.arena === state.arena; }
 function snoozed(it) { return it.snooze_until && it.snooze_until > today(); }
-function buckets() {
-  const t = today();
-  const active = state.items.filter((i) => i.status === 'active' && visible(i));
-  const meLike = active.filter((i) => i.kind !== 'requested');
-  const todayL = meLike.filter((i) => i.due && i.due <= t);
-  const laterL = meLike.filter((i) => !(i.due && i.due <= t) && !snoozed(i));
-  const received = active.filter((i) => i.kind === 'received');
-  const requested = active.filter((i) => i.kind === 'requested');
-  const inbox = state.items.filter((i) => i.status === 'inbox');
-  const sortDue = (a, b) => (a.due || '9999') .localeCompare(b.due || '9999');
-  return { todayL: todayL.sort(sortDue), laterL: laterL.sort(sortDue), received: received.sort(sortDue), requested: requested.sort(sortDue), inbox, active };
-}
 function requestedState(it) {
   const t = today();
   if (it.due && it.due < t) return { cls: 'red', text: dueText(it) };
   const age = daysBetween(it.updated_at.slice(0, 10), t);
-  if (age >= 3) return { cls: 'amber', text: `${age}일째 소식 없음` };
-  return { cls: 'green', text: it.due ? `진행 중 · ${fmtDate(it.due)}` : '진행 중' };
+  if (age >= 3) return { cls: 'amber', text: `${age}일 무응답` };
+  return { cls: 'green', text: '진행 중' };
+}
+function buckets() {
+  const t = today();
+  const active = state.items.filter((i) => i.status === 'active' && visible(i));
+  const meLike = active.filter((i) => i.kind !== 'requested' && !snoozed(i));
+  const sortDue = (a, b) => (a.due || '9999').localeCompare(b.due || '9999');
+  const todayL = meLike.filter((i) => i.due && i.due <= t).sort((a, b) => (b.hard_due - a.hard_due) || sortDue(a, b));
+  const laterL = meLike.filter((i) => !(i.due && i.due <= t)).sort(sortDue);
+  const received = active.filter((i) => i.kind === 'received').sort(sortDue);
+  const requested = active.filter((i) => i.kind === 'requested').sort(sortDue);
+  const late = requested.filter((i) => requestedState(i).cls !== 'green');
+  const inbox = state.items.filter((i) => i.status === 'inbox');
+  return { todayL, laterL, received, requested, late, inbox, active };
 }
 function arenaHealth(name) {
   const t = today();
@@ -155,74 +188,116 @@ function arenaHealth(name) {
   if (its.some((i) => i.kind === 'requested' && daysBetween(i.updated_at.slice(0, 10), t) >= 3) || its.some((i) => i.due === t)) return 'amber';
   return 'green';
 }
+function topPick(b) {
+  const t = today();
+  const picks = [
+    ...b.todayL.filter((i) => i.due < t).map((i) => ({ i, why: dueText(i) })),
+    ...b.todayL.filter((i) => i.hard_due && i.due === t).map((i) => ({ i, why: '진짜 마감 오늘' })),
+    ...b.late.filter((i) => i.due && i.due < t).map((i) => ({ i, why: `보낸 요청 ${dueText(i)}` })),
+    ...b.todayL.map((i) => ({ i, why: '오늘 마감' })),
+    ...b.late.map((i) => ({ i, why: requestedState(i).text })),
+  ];
+  return picks[0] || null;
+}
 
 /* ---------- 그리기 ---------- */
+function metaLine(it, opts = {}) {
+  const m = [];
+  if (opts.arrow && it.person) m.push('→ ' + esc(it.person));
+  if (it.arena) m.push(esc(it.arena));
+  if (it.kind === 'received' && it.person && !opts.inGroup) m.push(esc(it.person) + ' 요청');
+  if (it.source && it.source !== 'input' && !opts.arrow) m.push(SRC_LABEL[it.source] || it.source);
+  return m.join(' · ');
+}
 function rowHTML(it, opts = {}) {
-  const meta = [];
-  if (opts.showArrow && it.person) meta.push('→ ' + esc(it.person));
-  if (it.arena) meta.push(esc(it.arena));
-  if (it.kind === 'received' && it.person && !opts.inGroup) meta.push(`<b>${esc(it.person)} 요청</b>`);
-  if (!opts.noDue && it.due) meta.push((it.hard_due ? '진짜 ' : '') + dueText(it));
-  const right = opts.right || '';
+  const meta = metaLine(it, opts);
+  const dt = it.due ? `<span class="tag ${it.due <= today() ? 'red' : ''}">${it.hard_due ? '●' : ''}${dueText(it)}</span>` : '';
   return `<li class="row" data-id="${it.id}">
-    ${opts.noCheck ? '' : `<button class="check" data-act="done" aria-label="완료"></button>`}
-    <button class="row-body" data-act="edit"><span class="row-title">${esc(it.title || it.raw)}</span>${meta.length ? `<span class="row-meta">${meta.join(' · ')}</span>` : ''}</button>
-    ${right}
+    ${opts.noCheck ? '' : `<button class="check ${opts.dim ? 'dim' : ''}" data-act="done" aria-label="완료"></button>`}
+    <button class="row-body" data-act="edit"><span class="row-title">${esc(it.title || it.raw)}</span>${meta ? `<span class="row-meta">${meta}</span>` : ''}</button>
+    ${opts.right ?? dt}
   </li>`;
 }
 const emptyLi = (t) => `<li class="empty">${t}</li>`;
 
 function inboxCardHTML(it) {
+  if (!it.ai_suggested) {
+    return `<div class="icard wait" data-id="${it.id}"><span class="src">${SRC_LABEL[it.source] || ''} · ${hm(it.created_at)} · 정리 대기</span>
+      <span class="raw">${esc((it.raw || '').slice(0, 300))}${(it.raw || '').length > 300 ? '…' : ''}</span>
+      <div class="actions"><button class="a-drop" data-act="drop">버리기</button><button class="a-edit" data-act="edit">직접 정리</button><button class="a-ok" data-act="confirm">그대로 확정</button></div></div>`;
+  }
   const pills = [];
   if (it.kind) pills.push(`<span class="pill ${it.kind === 'requested' ? 'amber' : it.kind === 'received' ? 'blue' : ''}">${KIND_LABEL[it.kind]}</span>`);
   if (it.arena) pills.push(`<span class="pill">${esc(it.arena)}</span>`);
   if (it.person) pills.push(`<span class="pill">${esc(it.person)}</span>`);
   if (it.due) pills.push(`<span class="pill ${it.hard_due ? 'red' : ''}">${it.hard_due ? '진짜 마감 ' : '마감 '}${fmtDate(it.due)}</span>`);
+  const rec = (it.raw || '').startsWith('[녹음 원문 미저장]');
   return `<div class="icard" data-id="${it.id}">
-    <span class="src">${SRC_LABEL[it.source] || ''} · ${new Date(it.created_at).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' })}${it.ai_suggested ? ' · AI 정리 완료' : ' · 정리 대기'}</span>
-    ${it.raw && it.raw !== it.title ? `<span class="raw">${esc(it.raw)}</span>` : ''}
-    ${it.title ? `<span class="sugg">${esc(it.title)}</span>` : ''}
+    <span class="src">${SRC_LABEL[it.source] || ''} · ${hm(it.created_at)}</span>
+    <span class="sugg">${esc(it.title || it.raw)}</span>
+    ${it.raw && it.raw !== it.title && !rec ? `<span class="raw">“${esc(it.raw.slice(0, 200))}${it.raw.length > 200 ? '…' : ''}”</span>` : ''}
     ${pills.length ? `<span class="pills">${pills.join('')}</span>` : ''}
-    ${it.ai_note ? `<span class="small muted">${esc(it.ai_note)}</span>` : ''}
-    <div class="actions">
-      <button class="btn primary" data-act="confirm">확정</button>
-      <button class="btn" data-act="edit">고치기</button>
-      <button class="btn" data-act="drop">버리기</button>
-    </div>
+    ${rec ? '<span class="small muted" style="font-size:11px">녹음 원문은 저장하지 않았어요</span>' : ''}
+    ${it.ai_note ? `<span class="muted" style="font-size:11px">${esc(it.ai_note)}</span>` : ''}
+    <div class="actions"><button class="a-drop" data-act="drop">버리기</button><button class="a-edit" data-act="edit">고치기</button><button class="a-ok" data-act="confirm">확정</button></div>
   </div>`;
+}
+
+function syncInfo() {
+  const t = today();
+  return ['mail', 'notion', 'flow'].map((src) => {
+    const its = state.items.filter((i) => i.source === src);
+    const last = its.reduce((m, i) => (i.created_at > m ? i.created_at : m), '');
+    const n = its.filter((i) => i.created_at.slice(0, 10) === t).length;
+    return { src, label: SRC_LABEL[src].replace(' 회의록', ''), last, n };
+  });
 }
 
 function render() {
   const b = buckets();
-  const t = today(); const d = new Date();
-  $('#today-label').textContent = `${d.getMonth() + 1}월 ${d.getDate()}일 ${WD[d.getDay()]}요일`;
-  const lateReq = b.requested.filter((i) => requestedState(i).cls !== 'green').length;
-  const redArenas = ARENAS.filter((a) => arenaHealth(a) === 'red').length;
-  $('#headline').textContent = (b.todayL.length || lateReq || redArenas)
-    ? `오늘까지 ${b.todayL.length}개, 밀리는 보낸 요청 ${lateReq}개 - 어서 하세요!`
-    : '지금은 밀린 게 없어요. 잘하고 있어요.';
-
-  $('#arena-chips').innerHTML = ARENAS.map((a) => {
-    const h = arenaHealth(a); const label = h === 'red' ? ' · 주의' : h === 'amber' ? ' · 확인' : '';
-    return `<button class="chip ${h} ${state.arena === a ? 'on' : ''}" data-arena="${esc(a)}">${esc(a)}${label}</button>`;
-  }).join('') + (state.arena ? `<button class="chip" data-arena="">전체 보기</button>` : '');
-
+  const d = new Date();
+  $('#today-label').textContent = `${pad(d.getMonth() + 1)}.${pad(d.getDate())} ${WD[d.getDay()]} · ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  $('#n-today').textContent = b.todayL.length;
+  $('#n-late').textContent = b.late.length;
+  $('#n-inbox').textContent = b.inbox.length;
   $$('[data-count="inbox"]').forEach((el) => (el.textContent = b.inbox.length || ''));
+
+  const arenaHTML = ARENAS.map((a) => {
+    const h = arenaHealth(a);
+    return `<button class="arena ${state.arena === a ? 'on' : ''}" data-arena="${esc(a)}"><span class="dot ${h}"></span>${esc(a)}${h === 'red' ? ' <span class="t-red" style="font-size:11px;margin-left:auto">주의</span>' : h === 'amber' ? ' <span class="t-amber" style="font-size:11px;margin-left:auto">확인</span>' : ''}</button>`;
+  }).join('') + (state.arena ? `<button class="arena" data-arena="">전체 보기</button>` : '');
+  $('#arenas').innerHTML = arenaHTML; $('#side-arenas').innerHTML = '<span class="muted" style="font-size:11px;font-weight:700">판</span>' + arenaHTML;
+
+  const si = syncInfo();
+  $('#sync').innerHTML = si.map((x) => `<span>${x.label} · ${x.last ? hm(x.last) : '아직 없음'}${x.n ? ` · 오늘 ${x.n}건` : ''}</span>`).join('');
+
+  const pick = topPick(b);
+  const f = $('#focus');
+  if (pick) {
+    f.className = 'focus'; f.dataset.id = pick.i.id;
+    f.innerHTML = `<span class="k">지금 까먹고 있는 것 같아요.</span>
+      <button class="t" data-act="edit">${esc(pick.i.title || pick.i.raw)}</button>
+      <span class="m">${[pick.i.kind === 'requested' && pick.i.person ? '→ ' + esc(pick.i.person) : pick.i.person ? esc(pick.i.person) + ' 요청' : '', pick.i.arena ? esc(pick.i.arena) : '', esc(pick.why)].filter(Boolean).join(' · ')}</span>
+      <div class="row2">${pick.i.kind === 'requested' ? '<button class="b1" data-act="nudge-person">재촉 문구</button>' : '<button class="b1" data-act="done">쳐냈다</button>'}<button class="b2" data-act="tomorrow">내일 아침으로</button></div>`;
+  } else {
+    f.className = 'focus calm'; delete f.dataset.id;
+    f.innerHTML = `<span class="k">지금은 밀린 게 없어요.</span><span class="t" style="font-size:16px">수신함 ${b.inbox.length}개 · 진행 중 ${b.active.length}개</span>`;
+  }
 
   $('#c-today').textContent = b.todayL.length || '';
   $('#l-today').innerHTML = b.todayL.map((i) => rowHTML(i)).join('') || emptyLi('오늘 마감인 건 없어요.');
   $('#c-later').textContent = b.laterL.length || '';
-  $('#l-later').innerHTML = b.laterL.map((i) => rowHTML(i, { right: `<button class="btn sm" data-act="tomorrow">내일로</button>` })).join('') || emptyLi('없어요.');
+  $('#l-later').innerHTML = b.laterL.map((i) => rowHTML(i, { dim: true, right: `${i.due ? `<span class="tag">${dueText(i)}</span>` : ''}<button class="snz" data-act="tomorrow">내일로 →</button>` })).join('') || emptyLi('없어요.');
 
-  // 받은 요청: 그룹별
   const groups = state.groups.map((g) => ({ name: g.name, items: [] }));
   const other = {};
   for (const it of b.received) {
     const gi = state.groups.findIndex((g) => (g.match_people || []).some((p) => p && it.person && it.person.includes(p)));
     if (gi >= 0) groups[gi].items.push(it);
-    else { const k = it.person || '요청자 미정'; (other[k] = other[k] || []).push(it); }
+    else { const k = it.person || (it.source === 'notion' ? '노션 회의록' : '요청자 미정'); (other[k] = other[k] || []).push(it); }
   }
   const allGroups = [...groups.filter((g) => g.items.length), ...Object.entries(other).map(([name, items]) => ({ name, items }))];
+  $('#c-received').textContent = b.received.length || '';
   $('#l-received').innerHTML = allGroups.length
     ? allGroups.map((g) => `<p class="group-label">${esc(g.name)}</p><ul class="list">${g.items.map((i) => rowHTML(i, { inGroup: true })).join('')}</ul>`).join('')
     : '<p class="empty">받은 요청이 없어요.</p>';
@@ -230,33 +305,40 @@ function render() {
   $('#c-requested').textContent = b.requested.length || '';
   $('#l-requested').innerHTML = b.requested.map((i) => {
     const st = requestedState(i);
-    const right = st.cls === 'green' ? `<span class="tag green">${st.text}</span>` : `<button class="btn sm" data-act="nudge-person">재촉 문구</button>`;
-    return rowHTML(i, { showArrow: true, noDue: st.cls !== 'green', right: st.cls === 'green' ? right : `<span class="tag ${st.cls}">${st.text}</span>${right}` });
+    const right = st.cls === 'green' ? `<span class="tag green">${st.text}${i.due ? ' · ' + fmtDate(i.due) : ''}</span>` : `<span class="tag ${st.cls}">${st.text}</span><button class="nudge-btn" data-act="nudge-person">재촉</button>`;
+    return rowHTML(i, { arrow: true, noCheck: false, dim: true, right });
   }).join('') || emptyLi('보낸 요청이 없어요.');
 
-  const inboxHTML = b.inbox.map(inboxCardHTML).join('') || '<p class="empty">수신함이 비었어요.</p>';
+  const inboxSorted = [...b.inbox].sort((x, y) => (y.ai_suggested - x.ai_suggested) || y.created_at.localeCompare(x.created_at));
+  const inboxHTML = inboxSorted.map(inboxCardHTML).join('') || '<p class="empty">수신함이 비었어요.</p>';
   $('#l-inbox').innerHTML = inboxHTML; $('#l-inbox-side').innerHTML = inboxHTML;
   $('#c-inbox').textContent = b.inbox.length || ''; $('#c-inbox-side').textContent = b.inbox.length || '';
-  $('#confirm-all').hidden = !b.inbox.some((i) => i.ai_suggested);
+  const ready = b.inbox.filter((i) => i.ai_suggested).length;
+  $('#inbox-sub').textContent = `정리 완료 ${ready}개 · 정리 대기 ${b.inbox.length - ready}개 · Claude가 매시 17분에 정리`;
+  $('#confirm-all').hidden = !ready; $('#confirm-all').textContent = `정리된 ${ready}개 모두 확정`;
+  $('#sync-mini').textContent = '';
 
   const all = state.items.filter((i) => i.status === 'active' && visible(i)).sort((a, c) => (a.due || '9999').localeCompare(c.due || '9999'));
   $('#c-all').textContent = all.length || '';
-  $('#l-all').innerHTML = all.map((i) => rowHTML(i, { showArrow: i.kind === 'requested' })).join('') || emptyLi('없어요.');
-  $('#l-someday').innerHTML = state.items.filter((i) => i.status === 'someday').map((i) => rowHTML(i)).join('') || emptyLi('없어요.');
+  $('#l-all').innerHTML = all.map((i) => rowHTML(i, { arrow: i.kind === 'requested' })).join('') || emptyLi('없어요.');
+  $('#l-someday').innerHTML = state.items.filter((i) => i.status === 'someday').map((i) => rowHTML(i, { dim: true })).join('') || emptyLi('없어요.');
   $('#l-done').innerHTML = state.items.filter((i) => i.status === 'done').sort((a, c) => (c.done_at || '').localeCompare(a.done_at || '')).slice(0, 30)
-    .map((i) => rowHTML(i, { noCheck: true })).join('') || emptyLi('없어요.');
+    .map((i) => rowHTML(i, { noCheck: true, right: `<span class="tag">${i.done_at ? fmtDate(i.done_at.slice(0, 10)) : ''}</span>` })).join('') || emptyLi('없어요.');
 }
 
 /* ---------- 화면 전환 ---------- */
 function setView(v) {
   state.view = v;
   ['today', 'inbox', 'all'].forEach((n) => ($('#view-' + n).hidden = n !== v));
+  $('#focus').hidden = v !== 'today';
   $$('[data-view]').forEach((b) => b.classList.toggle('active', b.dataset.view === v));
   window.scrollTo(0, 0);
 }
 
-/* ---------- 클릭 처리 ---------- */
+/* ---------- 클릭 ---------- */
 document.addEventListener('click', async (e) => {
+  const jump = e.target.closest('[data-jump]');
+  if (jump) { setView('today'); document.getElementById(jump.dataset.jump)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
   const viewBtn = e.target.closest('[data-view]');
   if (viewBtn) { setView(viewBtn.dataset.view); return; }
   const arenaBtn = e.target.closest('[data-arena]');
@@ -264,8 +346,6 @@ document.addEventListener('click', async (e) => {
   const actionBtn = e.target.closest('[data-action]');
   if (actionBtn) {
     const a = actionBtn.dataset.action;
-    if (a === 'add') openAdd();
-    if (a === 'nudge') openNudge();
     if (a === 'settings') openSettings();
     if (a === 'groups') openGroups();
     if (a === 'confirm-all') {
@@ -280,68 +360,53 @@ document.addEventListener('click', async (e) => {
   const host = act.closest('[data-id]'); const it = host && byId(host.dataset.id);
   if (!it) return;
   const k = act.dataset.act;
-  if (k === 'done') { act.style.background = 'var(--green-bg)'; await updateItem(it.id, { status: 'done' }); toast('쳐냈습니다 👍'); }
-  if (k === 'tomorrow') { await updateItem(it.id, { snooze_until: addDays(today(), 1) }); toast('내일 다시 보여 드릴게요.'); }
+  if (k === 'done') { act.style.background = 'var(--ink)'; await updateItem(it.id, { status: 'done' }); toast('쳐냈습니다.'); }
+  if (k === 'tomorrow') { await updateItem(it.id, { snooze_until: addDays(today(), 1) }); toast('내일 아침에 다시 보여 드릴게요.'); }
   if (k === 'edit') openEdit(it);
   if (k === 'drop') { await updateItem(it.id, { status: 'dropped' }); toast('버렸어요.'); }
   if (k === 'confirm') {
-    if (!it.title && !it.kind) { openEdit(it, { confirming: true }); return; }
     await updateItem(it.id, { status: 'active', title: it.title || it.raw, kind: it.kind || 'mine' }); toast('확정했어요.');
   }
   if (k === 'nudge-person') shareText(it.ai_note && it.ai_note.startsWith('재촉:') ? it.ai_note.slice(3).trim()
     : `${it.person ? it.person + '님, ' : ''}지난번 부탁드린 "${it.title || it.raw}" 진행 상황 한번 공유 부탁드려요.${it.due ? ` (기한 ${fmtDate(it.due)})` : ''} 감사합니다!`, '재촉 문구');
 });
 
-/* ---------- 보내기(공유) ---------- */
+/* ---------- 빠른 넣기 ---------- */
+async function quickAdd(input, voiced) {
+  const v = input.value.trim(); if (!v) return;
+  input.value = '';
+  if (await addItem({ raw: v, status: 'inbox', source: voiced ? 'voice' : 'input' })) toast('수신함에 넣었어요.');
+}
+let capVoiced = false;
+$('#capture').addEventListener('submit', (e) => { e.preventDefault(); quickAdd($('#cap-input'), capVoiced); capVoiced = false; });
+$('#cap-mic').addEventListener('click', () => listen($('#cap-mic'), (txt) => { const i = $('#cap-input'); i.value = (i.value ? i.value + ' ' : '') + txt; capVoiced = true; i.focus(); }));
+$('#pc-input').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); quickAdd($('#pc-input'), false); } });
+function listen(btn, onText) {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) { toast('이 브라우저는 음성 입력을 지원하지 않아요. 키보드의 마이크를 쓰세요.'); return; }
+  const r = new SR(); r.lang = 'ko-KR'; r.interimResults = false;
+  btn.classList.add('on');
+  r.onresult = (e) => onText([...e.results].map((x) => x[0].transcript).join(' '));
+  r.onend = () => btn.classList.remove('on');
+  r.onerror = () => toast('음성 인식이 안 됐어요. 다시 눌러 주세요.');
+  r.start();
+}
+
+/* ---------- 보내기 ---------- */
 async function shareText(text, label = '내용') {
   if (navigator.share) { try { await navigator.share({ text }); return; } catch (_) { return; } }
   try { await navigator.clipboard.writeText(text); toast(`${label}을 복사했어요. 붙여 넣으세요.`); } catch (_) { prompt('복사해서 쓰세요', text); }
 }
 function aiPrompt(it, ask) {
   const ctx = [KIND_LABEL[it.kind] || '', it.person ? `${it.kind === 'requested' ? '맡은 사람' : '요청한 사람'}: ${it.person}` : '', it.arena ? `판: ${it.arena}` : '', it.due ? `마감: ${it.due}` : ''].filter(Boolean).join(' · ');
-  return `할 일: ${it.title || it.raw}\n맥락: ${ctx}\n${it.raw && it.raw !== it.title ? `원문: ${it.raw}\n` : ''}부탁: ${ask}`;
-}
-
-/* ---------- 넣기 ---------- */
-function openAdd() {
-  openSheet(`<h3>할 일 넣기</h3>
-    <label>떠오른 걸 아무렇게나 — Claude가 정리합니다
-      <textarea id="add-text" placeholder="예) 김 대리한테 견적 다시 받아 보라고 해야겠다"></textarea></label>
-    <div class="btn-row">
-      <button class="mic" id="mic">🎤 말로 넣기</button>
-      <button class="btn" id="add-sort">직접 정리해서 넣기</button>
-      <button class="btn primary" id="add-inbox">수신함에 넣기</button>
-    </div>`, (s) => {
-    const ta = $('#add-text', s); setTimeout(() => ta.focus(), 50);
-    let voiced = false;
-    $('#mic', s).addEventListener('click', () => listen($('#mic', s), (txt) => { ta.value = (ta.value ? ta.value + ' ' : '') + txt; voiced = true; }));
-    ta.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) $('#add-inbox', s).click(); });
-    $('#add-inbox', s).addEventListener('click', async () => {
-      const v = ta.value.trim(); if (!v) return;
-      if (await addItem({ raw: v, status: 'inbox', source: voiced ? 'voice' : 'input' })) { closeSheet(); toast('수신함에 넣었어요.'); }
-    });
-    $('#add-sort', s).addEventListener('click', () => {
-      const v = ta.value.trim(); if (!v) return;
-      openEdit({ raw: v, title: v, status: 'active', source: voiced ? 'voice' : 'input', kind: 'mine' }, { isNew: true });
-    });
-  });
-}
-function listen(btn, onText) {
-  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SR) { toast('이 브라우저는 음성 입력을 지원하지 않아요. 키보드의 마이크를 쓰세요.'); return; }
-  const r = new SR(); r.lang = 'ko-KR'; r.interimResults = false;
-  btn.classList.add('on'); btn.textContent = '🎤 듣는 중…';
-  r.onresult = (e) => onText([...e.results].map((x) => x[0].transcript).join(' '));
-  r.onend = () => { btn.classList.remove('on'); btn.textContent = '🎤 말로 넣기'; };
-  r.onerror = () => toast('음성 인식이 안 됐어요. 다시 눌러 주세요.');
-  r.start();
+  return `할 일: ${it.title || it.raw}\n맥락: ${ctx}\n${it.raw && it.raw !== it.title && !it.raw.startsWith('[녹음') ? `원문: ${it.raw}\n` : ''}부탁: ${ask}`;
 }
 
 /* ---------- 편집 ---------- */
-function openEdit(it, opt = {}) {
+function openEdit(it) {
   const kind = it.kind || 'mine';
-  openSheet(`<h3>${opt.isNew ? '정리해서 넣기' : opt.confirming ? '정리하고 확정' : '고치기'}</h3>
-    ${it.raw && it.raw !== it.title && !opt.isNew ? `<p class="small muted" style="margin:0;white-space:pre-wrap">원문: ${esc(it.raw)}</p>` : ''}
+  openSheet(`<h3>${it.status === 'inbox' ? '정리하고 확정' : '고치기'}</h3>
+    ${it.raw && it.raw !== it.title ? `<p class="small muted" style="margin:0;white-space:pre-wrap;max-height:120px;overflow:auto">원문: ${esc(it.raw)}</p>` : ''}
     <label>할 일 (다음 행동 한 줄)<input type="text" id="e-title" value="${esc(it.title || it.raw || '')}"></label>
     <div><p class="small muted" style="margin:0 0 6px">종류</p>
       <div class="seg" id="e-kind">${Object.entries(KIND_LABEL).map(([k, v]) => `<button data-k="${k}" class="${k === kind ? 'on' : ''}">${v}</button>`).join('')}</div></div>
@@ -353,13 +418,13 @@ function openEdit(it, opt = {}) {
       <label>마감<input type="date" id="e-due" value="${it.due || ''}"></label>
       <label class="inline" style="margin-top:22px"><input type="checkbox" id="e-hard" ${it.hard_due ? 'checked' : ''}> 진짜 마감</label>
     </div>
-    <button class="btn primary wide" id="e-save">${opt.isNew ? '넣기' : '저장'}</button>
-    ${opt.isNew ? '' : `<div class="btn-row">
-      <button class="btn" id="e-done">완료</button>
+    <button class="btn dark wide" id="e-save">${it.status === 'inbox' ? '확정' : '저장'}</button>
+    <div class="btn-row">
+      <button class="btn" id="e-done">쳐냈다</button>
       <button class="btn" id="e-send">AI로 보내기</button>
       <button class="btn" id="e-someday">언젠가</button>
-      <button class="btn" id="e-drop">버리기</button>
-    </div>`}`, (s) => {
+      <button class="btn ghost" id="e-drop">버리기</button>
+    </div>`, (s) => {
     let k = kind;
     $$('#e-kind button', s).forEach((b) => b.addEventListener('click', () => {
       k = b.dataset.k; $$('#e-kind button', s).forEach((x) => x.classList.toggle('on', x === b));
@@ -370,77 +435,59 @@ function openEdit(it, opt = {}) {
       arena: $('#e-arena', s).value || null, due: $('#e-due', s).value || null, hard_due: $('#e-hard', s).checked,
     });
     $('#e-save', s).addEventListener('click', async () => {
-      const f = collect();
-      const ok = opt.isNew ? await addItem({ ...f, raw: it.raw, status: 'active', source: it.source })
-        : await updateItem(it.id, { ...f, status: it.status === 'inbox' ? 'active' : it.status, snooze_until: null });
-      if (ok) { closeSheet(); toast('저장했어요.'); }
+      if (await updateItem(it.id, { ...collect(), status: it.status === 'inbox' ? 'active' : it.status, snooze_until: null })) { closeSheet(); toast('저장했어요.'); }
     });
-    if (opt.isNew) return;
-    $('#e-done', s).addEventListener('click', async () => { if (await updateItem(it.id, { status: 'done' })) { closeSheet(); toast('쳐냈습니다 👍'); } });
+    $('#e-done', s).addEventListener('click', async () => { if (await updateItem(it.id, { status: 'done' })) { closeSheet(); toast('쳐냈습니다.'); } });
     $('#e-someday', s).addEventListener('click', async () => { if (await updateItem(it.id, { status: 'someday' })) { closeSheet(); toast('언젠가로 옮겼어요.'); } });
     $('#e-drop', s).addEventListener('click', async () => { if (await updateItem(it.id, { status: 'dropped' })) { closeSheet(); toast('버렸어요.'); } });
     $('#e-send', s).addEventListener('click', () => openSend({ ...it, ...collect() }));
   });
 }
 
-/* ---------- AI로 보내기 ---------- */
 function openSend(it) {
   const asks = ['초안을 써 줘', '필요한 자료를 찾아 줘', '실행 단계로 쪼개 줘', ''];
   const labels = ['초안 써 줘', '자료 찾아 줘', '단계로 쪼개 줘', '그냥 보내기'];
   openSheet(`<h3>이 일 보내기</h3>
-    <div class="seg" style="grid-template-columns:repeat(2,1fr)" id="s-ask">${labels.map((l, i) => `<button data-i="${i}" class="${i === 0 ? 'on' : ''}">${l}</button>`).join('')}</div>
+    <div class="chips" id="s-ask">${labels.map((l, i) => `<button data-i="${i}" class="chip ${i === 0 ? 'on' : ''}">${l}</button>`).join('')}</div>
     <label>보낼 내용<textarea id="s-text"></textarea></label>
-    <button class="btn primary wide" id="s-go">보내기 (Claude · Gemini · ChatGPT · 나와의 채팅 중 선택)</button>
+    <button class="btn dark wide" id="s-go">보내기 — Claude · Gemini · ChatGPT · 나와의 채팅</button>
     <p class="small muted" style="margin:0">휴대폰에서는 공유 메뉴가 열리고, PC에서는 복사됩니다.</p>`, (s) => {
     const ta = $('#s-text', s); let idx = 0;
     const fill = () => (ta.value = idx === 3 ? `${it.title || it.raw}${it.due ? ` (마감 ${it.due})` : ''}` : aiPrompt(it, asks[idx]));
     fill();
-    $$('#s-ask button', s).forEach((b) => b.addEventListener('click', () => { idx = +b.dataset.i; $$('#s-ask button', s).forEach((x) => x.classList.toggle('on', x === b)); fill(); }));
+    $$('#s-ask .chip', s).forEach((b) => b.addEventListener('click', () => { idx = +b.dataset.i; $$('#s-ask .chip', s).forEach((x) => x.classList.toggle('on', x === b)); fill(); }));
     $('#s-go', s).addEventListener('click', () => shareText(ta.value));
   });
 }
 
-/* ---------- 지금 까먹고 있는 것 ---------- */
-function openNudge() {
-  const t = today(); const b = buckets();
-  const picks = [
-    ...b.requested.filter((i) => i.due && i.due < t).map((i) => ({ i, why: `보낸 요청 ${dueText(i)}` })),
-    ...b.todayL.filter((i) => i.hard_due || i.due < t).map((i) => ({ i, why: i.due < t ? dueText(i) : '진짜 마감 오늘' })),
-    ...b.todayL.filter((i) => !i.hard_due && i.due === t).map((i) => ({ i, why: '오늘 마감' })),
-    ...b.requested.filter((i) => requestedState(i).cls === 'amber').map((i) => ({ i, why: requestedState(i).text })),
-    ...b.inbox.slice(-3).map((i) => ({ i, why: '수신함에서 정리 대기' })),
-  ];
-  const seen = new Set(); const top = picks.filter((p) => !seen.has(p.i.id) && seen.add(p.i.id)).slice(0, 3);
-  openSheet(`<h3>이것부터 쳐내세요</h3>
-    ${top.length ? `<ul class="list">${top.map(({ i, why }) => `<li class="row" data-id="${i.id}"><button class="row-body" data-act="edit"><span class="row-title">${esc(i.title || i.raw)}</span><span class="row-meta" style="color:var(--red-ink)">${esc(why)}</span></button></li>`).join('')}</ul>` : '<p class="muted">지금 급하게 까먹고 있는 건 없어요.</p>'}
-    <button class="btn wide" id="n-close">닫기</button>`, (s) => $('#n-close', s).addEventListener('click', closeSheet));
-}
-
-/* ---------- 설정·요청자 그룹 ---------- */
+/* ---------- 설정 ---------- */
 function openSettings() {
+  const t = getTheme();
+  const si = syncInfo();
   openSheet(`<h3>설정</h3>
-    <p class="small muted" style="margin:0">로그인: ${esc(state.user?.email || '')}</p>
+    <div><p class="small muted" style="margin:0 0 6px">화면 모드</p>
+      <div class="seg" id="st-theme">${[['auto', '자동'], ['light', '라이트'], ['dark', '다크']].map(([k, v]) => `<button data-t="${k}" class="${k === t ? 'on' : ''}">${v}</button>`).join('')}</div></div>
+    <div class="notice"><b>연결 상태</b>${si.map((x) => `${x.label}: ${x.last ? '마지막 ' + new Date(x.last).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '아직 가져온 것 없음'}${x.n ? ` · 오늘 ${x.n}건` : ''}`).join('<br>')}<br>Claude가 매일 7~23시 매시 17분에 가져와 정리합니다.</div>
     <button class="btn wide" id="st-groups">요청자 그룹 편집</button>
     <button class="btn wide" id="st-export">내 기록 전체 내보내기 (JSON·CSV)</button>
     <button class="btn wide" id="st-reload">새로고침</button>
-    <button class="btn wide" id="st-logout">로그아웃</button>`, (s) => {
+    <button class="btn ghost wide" id="st-logout">로그아웃 · ${esc(state.user?.email || '')}</button>`, (s) => {
+    $$('#st-theme button', s).forEach((b) => b.addEventListener('click', () => { applyTheme(b.dataset.t); $$('#st-theme button', s).forEach((x) => x.classList.toggle('on', x === b)); }));
     $('#st-groups', s).addEventListener('click', openGroups);
-    $('#st-reload', s).addEventListener('click', () => { closeSheet(); load(); });
     $('#st-export', s).addEventListener('click', exportAll);
+    $('#st-reload', s).addEventListener('click', () => { closeSheet(); load(); });
     $('#st-logout', s).addEventListener('click', async () => { await sb.auth.signOut(); closeSheet(); });
   });
 }
 function openGroups() {
-  const rows = state.groups.map((g) => `<li class="row" data-gid="${g.id}"><span class="row-body"><span class="row-title">${esc(g.name)}</span><span class="row-meta">${esc((g.match_people || []).join(', '))}</span></span><button class="btn sm" data-gdel="${g.id}">삭제</button></li>`).join('');
+  const rows = state.groups.map((g) => `<li class="row"><span class="row-body"><span class="row-title">${esc(g.name)}</span><span class="row-meta">${esc((g.match_people || []).join(', '))}</span></span><button class="btn sm" data-gdel="${g.id}">삭제</button></li>`).join('');
   openSheet(`<h3>요청자 그룹</h3>
     <p class="small muted" style="margin:0">받은 요청을 묶어 볼 그룹입니다. 요청한 사람 이름에 아래 단어가 들어가면 그 그룹으로 모입니다.</p>
     <ul class="list">${rows || '<li class="empty">아직 없어요.</li>'}</ul>
     <label>그룹 이름<input type="text" id="g-name" placeholder="예) 대표님"></label>
     <label>묶을 이름들 (쉼표로)<input type="text" id="g-people" placeholder="예) 대표, 사장님"></label>
-    <button class="btn primary wide" id="g-add">그룹 추가</button>`, (s) => {
-    $$('[data-gdel]', s).forEach((b) => b.addEventListener('click', async () => {
-      await sb.from('request_groups').delete().eq('id', b.dataset.gdel); await load(); openGroups();
-    }));
+    <button class="btn dark wide" id="g-add">그룹 추가</button>`, (s) => {
+    $$('[data-gdel]', s).forEach((b) => b.addEventListener('click', async () => { await sb.from('request_groups').delete().eq('id', b.dataset.gdel); await load(); openGroups(); }));
     $('#g-add', s).addEventListener('click', async () => {
       const name = $('#g-name', s).value.trim(); if (!name) return;
       const people = $('#g-people', s).value.split(',').map((x) => x.trim()).filter(Boolean);
@@ -450,7 +497,7 @@ function openGroups() {
   });
 }
 
-/* ---------- 내보내기: 기록의 주인은 나 ---------- */
+/* ---------- 내보내기 ---------- */
 async function exportAll() {
   const [a, g] = await Promise.all([sb.from('items').select('*').order('created_at'), sb.from('request_groups').select('*')]);
   if (a.error) { toast('내보내기 실패: ' + a.error.message); return; }
@@ -463,12 +510,11 @@ async function exportAll() {
   dl(`kkamuk-${stamp}.json`, JSON.stringify({ exported_at: new Date().toISOString(), items: a.data, request_groups: g.data || [] }, null, 2), 'application/json');
   const cols = ['created_at', 'status', 'kind', 'arena', 'title', 'person', 'due', 'hard_due', 'source', 'raw', 'ai_note', 'done_at'];
   const cell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-  const csv = '\ufeff' + [cols.join(','), ...a.data.map((r) => cols.map((c) => cell(r[c])).join(','))].join('\n');
+  const csv = '﻿' + [cols.join(','), ...a.data.map((r) => cols.map((c) => cell(r[c])).join(','))].join('\n');
   dl(`kkamuk-${stamp}.csv`, csv, 'text/csv');
   toast(`${a.data.length}건을 내보냈어요.`);
 }
 
-/* ---------- 서비스 워커 ---------- */
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 
 boot().catch((e) => { const m = document.getElementById('boot-msg'); if (m) m.textContent = '시작 오류: ' + (e && e.message || e); else showLogin(); });
