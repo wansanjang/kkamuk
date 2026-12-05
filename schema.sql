@@ -60,3 +60,8 @@ alter table public.request_groups enable row level security;
 drop policy if exists "own groups" on public.request_groups;
 create policy "own groups" on public.request_groups
   for all to authenticated using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+
+-- 로그인한 사용자에게 표 사용 권한 (행 단위 보안 규칙과 함께 동작)
+grant usage on schema public to authenticated;
+grant select, insert, update, delete on public.items to authenticated;
+grant select, insert, update, delete on public.request_groups to authenticated;
