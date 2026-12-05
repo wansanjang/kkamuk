@@ -29,7 +29,7 @@ create unique index if not exists items_user_external_idx
 create index if not exists items_user_status_idx on public.items (user_id, status);
 
 create or replace function public.touch_updated_at() returns trigger
-language plpgsql as $$
+language plpgsql set search_path = '' as $$
 begin
   new.updated_at = now();
   if new.status = 'done' and (old.status is distinct from 'done') then
@@ -46,7 +46,7 @@ alter table public.items enable row level security;
 
 drop policy if exists "own items" on public.items;
 create policy "own items" on public.items
-  for all using (user_id = auth.uid()) with check (user_id = auth.uid());
+  for all to authenticated using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
 
 -- 받은 요청 그룹 (요청자 그룹 편집용)
 create table if not exists public.request_groups (
@@ -59,4 +59,4 @@ create table if not exists public.request_groups (
 alter table public.request_groups enable row level security;
 drop policy if exists "own groups" on public.request_groups;
 create policy "own groups" on public.request_groups
-  for all using (user_id = auth.uid()) with check (user_id = auth.uid());
+  for all to authenticated using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
