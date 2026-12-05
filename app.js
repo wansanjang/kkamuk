@@ -47,6 +47,14 @@ function dueText(it) {
   return fmtDate(it.due);
 }
 
+/* ---------- 불러오기 오류 표시 ---------- */
+function showLoadError(msg) {
+  let b = document.getElementById('load-err');
+  if (!b) { b = document.createElement('div'); b.id = 'load-err'; b.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:40;background:var(--signal);color:#fff;padding:10px 16px;font-size:13px'; document.body.appendChild(b); }
+  b.textContent = '할 일을 불러오지 못했어요 — ' + msg + ' (1분 뒤 다시 시도합니다. 계속되면 로그아웃 후 다시 로그인해 주세요)';
+}
+function hideLoadError() { document.getElementById('load-err')?.remove(); }
+
 /* ---------- 토스트·시트 ---------- */
 let toastTimer;
 function toast(msg) {
@@ -73,9 +81,12 @@ async function boot() {
   if (!cfg.supabaseUrl || cfg.supabaseUrl.includes('YOUR_')) { document.body.innerHTML = '<p style="padding:24px">설정(config.js)이 아직 비어 있습니다.</p>'; return; }
   const { data } = await sb.auth.getSession();
   if (data.session) start(data.session.user); else showLogin();
+  // 주의: 이 콜백 안에서 곧바로 Supabase를 호출하면 로그인 잠금 때문에 멈춘다 → 한 박자 미뤄서 실행
   sb.auth.onAuthStateChange((_e, session) => {
-    if (session && !state.user) start(session.user);
-    if (!session) { state.user = null; showLogin(); }
+    setTimeout(() => {
+      if (session && !state.user) start(session.user);
+      if (!session) { state.user = null; showLogin(); }
+    }, 0);
   });
 }
 const hideBoot = () => { const m = document.getElementById('boot-msg'); if (m) m.remove(); };
@@ -107,13 +118,17 @@ async function start(user) {
 
 /* ---------- 데이터 ---------- */
 async function load() {
+  try { await loadInner(); } catch (e) { showLoadError(e && e.message || String(e)); }
+}
+async function loadInner() {
   const since = addDays(today(), -14);
   const [a, g, pr] = await Promise.all([
     sb.from('items').select('*').or(`status.in.(inbox,active,someday),done_at.gte.${since}`).order('created_at', { ascending: false }),
     sb.from('request_groups').select('*').order('sort'),
     sb.from('projects').select('*').order('sort'),
   ]);
-  if (a.error) { toast('불러오기 실패: ' + a.error.message); return; }
+  if (a.error) { showLoadError(a.error.message); return; }
+  hideLoadError();
   state.items = a.data || []; state.groups = g.data || []; state.projects = pr.data || [];
   render();
 }
