@@ -8,8 +8,6 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="preconnect" href="https://cdn.jsdelivr.net">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -127,7 +125,10 @@
 <div id="sheet" class="sheet" hidden role="dialog" aria-modal="true"></div>
 <div id="toast" class="toast" hidden></div>
 
+<p id="boot-msg" style="padding:24px;font-family:sans-serif;color:#5C5C5C">불러오는 중…</p>
+<script src="vendor/supabase.js"></script>
 <script src="config.js"></script>
 <script type="module" src="app.js"></script>
+<script>setTimeout(function(){var m=document.getElementById("boot-msg");if(m&&document.getElementById("login").hidden&&document.getElementById("app").hidden){m.textContent="앱을 불러오지 못했어요. 새로고침(Ctrl+Shift+R)해 보시고, 그래도 안 되면 다른 브라우저에서 열어 주세요.";}},8000);</script>
 </body>
 </html>

@@ -1,4 +1,4 @@
-import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+const { createClient } = window.supabase;
 
 const cfg = window.KKAMUK_CONFIG || {};
 const sb = createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, {
@@ -63,7 +63,8 @@ async function boot() {
     if (!session) { state.user = null; showLogin(); }
   });
 }
-function showLogin() { $('#login').hidden = false; $('#app').hidden = true; }
+const hideBoot = () => { const m = document.getElementById('boot-msg'); if (m) m.remove(); };
+function showLogin() { hideBoot(); $('#login').hidden = false; $('#app').hidden = true; }
 $('#login-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const f = new FormData(e.target);
@@ -79,7 +80,7 @@ $('#signup-btn').addEventListener('click', async () => {
 });
 
 async function start(user) {
-  state.user = user;
+  state.user = user; hideBoot();
   $('#login').hidden = true; $('#app').hidden = false;
   const v = new URLSearchParams(location.search).get('view');
   await handleShareParams();
@@ -448,4 +449,4 @@ function openGroups() {
 /* ---------- 서비스 워커 ---------- */
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 
-boot();
+boot().catch((e) => { const m = document.getElementById('boot-msg'); if (m) m.textContent = '시작 오류: ' + (e && e.message || e); else showLogin(); });
