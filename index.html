@@ -14,7 +14,7 @@ if(d)document.documentElement.setAttribute('data-theme','dark');})();
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
-<link rel="stylesheet" href="styles.css?v=6">
+<link rel="stylesheet" href="styles.css?v=7">
 </head>
 <body>
 
@@ -38,6 +38,7 @@ if(d)document.documentElement.setAttribute('data-theme','dark');})();
     <nav class="side-nav">
       <button data-view="today" class="nav-item active">오늘</button>
       <button data-view="inbox" class="nav-item">수신함 <span class="badge" data-count="inbox"></span></button>
+      <button data-view="tree" class="nav-item">판별 보기</button>
       <button data-view="all" class="nav-item">전체 기록</button>
       <button data-action="settings" class="nav-item">설정</button>
     </nav>
@@ -83,6 +84,12 @@ if(d)document.documentElement.setAttribute('data-theme','dark');})();
       </section>
     </section>
 
+    <section id="view-tree" class="view" hidden>
+      <div id="tree"></div>
+      <section class="sec" id="tree-detail" hidden><h2 id="tree-detail-title"></h2><ul class="list" id="l-tree"></ul></section>
+      <button class="btn wide" style="margin-top:18px" data-action="add-project">사업·프로젝트 추가</button>
+    </section>
+
     <section id="view-all" class="view" hidden>
       <section class="sec"><h2>진행 중 전체 <span class="c" id="c-all"></span></h2><ul class="list" id="l-all"></ul></section>
       <section class="sec"><h2>언젠가</h2><ul class="list" id="l-someday"></ul></section>
@@ -98,8 +105,8 @@ if(d)document.documentElement.setAttribute('data-theme','dark');})();
     <nav class="tabs">
       <button data-view="today" class="active">오늘</button>
       <button data-view="inbox">수신함<span class="badge" data-count="inbox"></span></button>
+      <button data-view="tree">판별</button>
       <button data-view="all">기록</button>
-      <button data-action="settings">설정</button>
     </nav>
   </div>
 </div>
@@ -109,9 +116,9 @@ if(d)document.documentElement.setAttribute('data-theme','dark');})();
 <div id="toast" class="toast" hidden></div>
 
 <p id="boot-msg" style="padding:24px;font-family:sans-serif;color:#6B6F76">불러오는 중…</p>
-<script src="vendor/supabase.js?v=6"></script>
-<script src="config.js?v=6"></script>
-<script type="module" src="app.js?v=6"></script>
+<script src="vendor/supabase.js?v=7"></script>
+<script src="config.js?v=7"></script>
+<script type="module" src="app.js?v=7"></script>
 <script>setTimeout(function(){var m=document.getElementById("boot-msg");if(m&&document.getElementById("login").hidden&&document.getElementById("app").hidden){m.textContent="앱을 불러오지 못했어요. 새로고침(Ctrl+Shift+R)해 보시고, 그래도 안 되면 다른 브라우저에서 열어 주세요.";}},8000);</script>
 </body>
 </html>

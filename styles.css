@@ -171,3 +171,22 @@ input,textarea,select{font:inherit;color:inherit}
 .kbd{font-family:var(--mono);font-size:11px;color:var(--paper);background:var(--ink);border-radius:4px;padding:2px 6px}
 .headrow{display:flex;flex-wrap:wrap;gap:20px;align-items:flex-end;justify-content:space-between}
 .headrow .summary{flex:1 1 360px;border-bottom:0;padding:0}
+
+/* 판별 보기 */
+.tree-arena{padding-top:22px}
+.tree-arena>h2{margin:0 0 6px;font-size:15px;font-weight:700;display:flex;align-items:center;gap:8px}
+.node{display:flex;align-items:center;gap:10px;padding:11px 0;border-bottom:1px solid var(--rule);width:100%;text-align:left}
+.node.lv1{padding-left:18px}
+.node .nm{flex:1;min-width:0;font-size:15px}
+.node.lv0 .nm{font-weight:700}
+.node .kd{font-size:10px;color:var(--muted);border:1px solid var(--line);border-radius:5px;padding:1px 5px;margin-left:6px;font-weight:400}
+.node .cnt{font-family:var(--mono);font-size:12px;color:var(--muted);white-space:nowrap}
+.node .warn{font-size:11px;color:var(--amber);white-space:nowrap}
+.node .late{font-family:var(--mono);font-size:12px;color:var(--signal);white-space:nowrap}
+.node.sel{background:var(--soft)}
+.path{color:var(--ink2)}
+.sub-list{display:flex;flex-direction:column;border-top:1px solid var(--rule)}
+.sub-row{display:flex;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--rule);font-size:14px}
+.sub-row.done span{text-decoration:line-through;color:var(--muted)}
+.sub-add{display:flex;gap:8px}
+.sub-add input{flex:1}

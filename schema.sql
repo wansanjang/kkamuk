@@ -65,3 +65,23 @@ create policy "own groups" on public.request_groups
 grant usage on schema public to authenticated;
 grant select, insert, update, delete on public.items to authenticated;
 grant select, insert, update, delete on public.request_groups to authenticated;
+
+-- 사업·프로젝트 (판 › 사업군 › 사업) 과 하위 할 일
+create table if not exists public.projects (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  arena text not null,
+  parent_id uuid references public.projects(id) on delete cascade,
+  name text not null,
+  kind text not null default 'business' check (kind in ('business','tracking','long')),
+  status text not null default 'active' check (status in ('active','paused','done')),
+  aliases text[] not null default '{}',
+  sort int not null default 0,
+  created_at timestamptz not null default now()
+);
+alter table public.projects enable row level security;
+create policy "own projects" on public.projects for all to authenticated
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+grant select, insert, update, delete on public.projects to authenticated;
+alter table public.items add column if not exists project_id uuid references public.projects(id) on delete set null;
+alter table public.items add column if not exists parent_id uuid references public.items(id) on delete cascade;

@@ -13,7 +13,7 @@ const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-const state = { items: [], groups: [], view: 'today', arena: null, user: null };
+const state = { items: [], groups: [], projects: [], view: 'today', arena: null, user: null, treeSel: null };
 
 /* ---------- 테마 ---------- */
 const THEME_KEY = 'kkamuk-theme';
@@ -108,12 +108,13 @@ async function start(user) {
 /* ---------- 데이터 ---------- */
 async function load() {
   const since = addDays(today(), -14);
-  const [a, g] = await Promise.all([
+  const [a, g, pr] = await Promise.all([
     sb.from('items').select('*').or(`status.in.(inbox,active,someday),done_at.gte.${since}`).order('created_at', { ascending: false }),
     sb.from('request_groups').select('*').order('sort'),
+    sb.from('projects').select('*').order('sort'),
   ]);
   if (a.error) { toast('불러오기 실패: ' + a.error.message); return; }
-  state.items = a.data || []; state.groups = g.data || [];
+  state.items = a.data || []; state.groups = g.data || []; state.projects = pr.data || [];
   render();
 }
 async function addItem(fields) {
@@ -127,6 +128,17 @@ async function updateItem(id, fields) {
   await load(); return true;
 }
 const byId = (id) => state.items.find((x) => x.id === id);
+const projById = (id) => state.projects.find((p) => p.id === id);
+const childProjects = (pid) => state.projects.filter((p) => (p.parent_id || null) === pid);
+function projLabel(id) { const p = projById(id); return p ? `${p.arena} › ${p.name}` : ''; }
+function projDescIds(id) { const out = [id]; childProjects(id).forEach((c) => out.push(...projDescIds(c.id))); return out; }
+function projectOptions(sel) {
+  return ARENAS.map((a) => {
+    const tops = state.projects.filter((p) => p.arena === a && !p.parent_id && p.status !== 'done');
+    if (!tops.length) return '';
+    return `<optgroup label="${esc(a)}">${tops.map((t) => `<option value="${t.id}" ${t.id === sel ? 'selected' : ''}>${esc(t.name)}</option>${childProjects(t.id).map((c) => `<option value="${c.id}" ${c.id === sel ? 'selected' : ''}>　└ ${esc(c.name)}</option>`).join('')}`).join('')}</optgroup>`;
+  }).join('');
+}
 
 /* ---------- 공유로 들어온 것 ---------- */
 async function handleShareParams() {
@@ -204,7 +216,9 @@ function topPick(b) {
 function metaLine(it, opts = {}) {
   const m = [];
   if (opts.arrow && it.person) m.push('→ ' + esc(it.person));
-  if (it.arena) m.push(esc(it.arena));
+  if (it.project_id && projById(it.project_id)) m.push(`<span class="path">${esc(projLabel(it.project_id))}</span>`);
+  else if (it.arena) m.push(esc(it.arena));
+  if (it.parent_id && byId(it.parent_id)) m.push('↳ ' + esc((byId(it.parent_id).title || '').slice(0, 18)));
   if (it.kind === 'received' && it.person && !opts.inGroup) m.push(esc(it.person) + ' 요청');
   if (it.source && it.source !== 'input' && !opts.arrow) m.push(SRC_LABEL[it.source] || it.source);
   return m.join(' · ');
@@ -322,6 +336,7 @@ function render() {
   $('#c-all').textContent = all.length || '';
   $('#l-all').innerHTML = all.map((i) => rowHTML(i, { arrow: i.kind === 'requested' })).join('') || emptyLi('없어요.');
   $('#l-someday').innerHTML = state.items.filter((i) => i.status === 'someday').map((i) => rowHTML(i, { dim: true })).join('') || emptyLi('없어요.');
+  renderTree();
   $('#l-done').innerHTML = state.items.filter((i) => i.status === 'done').sort((a, c) => (c.done_at || '').localeCompare(a.done_at || '')).slice(0, 30)
     .map((i) => rowHTML(i, { noCheck: true, right: `<span class="tag">${i.done_at ? fmtDate(i.done_at.slice(0, 10)) : ''}</span>` })).join('') || emptyLi('없어요.');
 }
@@ -329,7 +344,7 @@ function render() {
 /* ---------- 화면 전환 ---------- */
 function setView(v) {
   state.view = v;
-  ['today', 'inbox', 'all'].forEach((n) => ($('#view-' + n).hidden = n !== v));
+  ['today', 'inbox', 'tree', 'all'].forEach((n) => ($('#view-' + n).hidden = n !== v));
   $('#focus').hidden = v !== 'today';
   $$('[data-view]').forEach((b) => b.classList.toggle('active', b.dataset.view === v));
   window.scrollTo(0, 0);
@@ -341,6 +356,8 @@ document.addEventListener('click', async (e) => {
   if (jump) { setView('today'); document.getElementById(jump.dataset.jump)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
   const viewBtn = e.target.closest('[data-view]');
   if (viewBtn) { setView(viewBtn.dataset.view); return; }
+  const nodeBtn = e.target.closest('[data-node]');
+  if (nodeBtn) { state.treeSel = state.treeSel === nodeBtn.dataset.node ? null : nodeBtn.dataset.node; renderTree(); return; }
   const arenaBtn = e.target.closest('[data-arena]');
   if (arenaBtn) { state.arena = arenaBtn.dataset.arena || null; render(); return; }
   const actionBtn = e.target.closest('[data-action]');
@@ -348,6 +365,7 @@ document.addEventListener('click', async (e) => {
     const a = actionBtn.dataset.action;
     if (a === 'settings') openSettings();
     if (a === 'groups') openGroups();
+    if (a === 'add-project') openProject();
     if (a === 'confirm-all') {
       const ids = state.items.filter((i) => i.status === 'inbox' && i.ai_suggested).map((i) => i.id);
       const { error } = await sb.from('items').update({ status: 'active' }).in('id', ids);
@@ -414,10 +432,14 @@ function openEdit(it) {
       <label><span id="e-person-label">${kind === 'requested' ? '맡은 사람' : '요청한 사람'}</span><input type="text" id="e-person" value="${esc(it.person || '')}" placeholder="이름"></label>
       <label>판<select id="e-arena"><option value="">선택 안 함</option>${ARENAS.map((a) => `<option ${a === it.arena ? 'selected' : ''}>${esc(a)}</option>`).join('')}</select></label>
     </div>
+    <label>사업·프로젝트<select id="e-proj"><option value="">소속 없음</option>${projectOptions(it.project_id)}</select></label>
     <div class="two">
       <label>마감<input type="date" id="e-due" value="${it.due || ''}"></label>
       <label class="inline" style="margin-top:22px"><input type="checkbox" id="e-hard" ${it.hard_due ? 'checked' : ''}> 진짜 마감</label>
     </div>
+    <div><p class="small muted" style="margin:0 0 6px">하위 할 일</p>
+      <div class="sub-list" id="e-subs">${state.items.filter((c) => c.parent_id === it.id && c.status !== 'dropped').map((c) => `<div class="sub-row ${c.status === 'done' ? 'done' : ''}" data-sub="${c.id}"><input type="checkbox" ${c.status === 'done' ? 'checked' : ''} aria-label="완료"><span>${esc(c.title || c.raw)}</span></div>`).join('')}</div>
+      <div class="sub-add" style="margin-top:8px"><input type="text" id="e-subnew" placeholder="잘게 쪼갠 다음 행동 넣기" style="border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:15px;background:var(--card);color:var(--ink)"><button class="btn sm" id="e-subadd">추가</button></div></div>
     <button class="btn dark wide" id="e-save">${it.status === 'inbox' ? '확정' : '저장'}</button>
     <div class="btn-row">
       <button class="btn" id="e-done">쳐냈다</button>
@@ -432,7 +454,20 @@ function openEdit(it) {
     }));
     const collect = () => ({
       title: $('#e-title', s).value.trim() || it.raw, kind: k, person: $('#e-person', s).value.trim() || null,
-      arena: $('#e-arena', s).value || null, due: $('#e-due', s).value || null, hard_due: $('#e-hard', s).checked,
+      arena: (projById($('#e-proj', s).value) || {}).arena || $('#e-arena', s).value || null, project_id: $('#e-proj', s).value || null,
+      due: $('#e-due', s).value || null, hard_due: $('#e-hard', s).checked,
+    });
+    $('#e-proj', s).addEventListener('change', () => { const p = projById($('#e-proj', s).value); if (p) $('#e-arena', s).value = p.arena; });
+    $$('#e-subs .sub-row input', s).forEach((cb) => cb.addEventListener('change', async () => {
+      const id = cb.closest('[data-sub]').dataset.sub; await sb.from('items').update({ status: cb.checked ? 'done' : 'active' }).eq('id', id);
+      cb.closest('.sub-row').classList.toggle('done', cb.checked); load();
+    }));
+    $('#e-subadd', s).addEventListener('click', async () => {
+      const inp = $('#e-subnew', s); const v = inp.value.trim(); if (!v) return;
+      const f = collect();
+      const { error } = await sb.from('items').insert({ raw: v, title: v, status: 'active', kind: 'mine', source: 'input', parent_id: it.id, project_id: f.project_id, arena: f.arena });
+      if (error) { toast('실패: ' + error.message); return; }
+      $('#e-subs', s).insertAdjacentHTML('beforeend', `<div class="sub-row"><input type="checkbox" disabled><span>${esc(v)}</span></div>`); inp.value = ''; load();
     });
     $('#e-save', s).addEventListener('click', async () => {
       if (await updateItem(it.id, { ...collect(), status: it.status === 'inbox' ? 'active' : it.status, snooze_until: null })) { closeSheet(); toast('저장했어요.'); }
@@ -497,9 +532,62 @@ function openGroups() {
   });
 }
 
+/* ---------- 판별 보기 ---------- */
+function nodeStats(ids) {
+  const t = today();
+  const its = state.items.filter((i) => i.status === 'active' && ids.includes(i.project_id));
+  return { n: its.length, late: its.filter((i) => i.due && i.due < t).length, its };
+}
+function renderTree() {
+  const el = $('#tree'); if (!el) return;
+  const KIND = { business: '', tracking: '트래킹', long: '장기' };
+  el.innerHTML = ARENAS.map((a) => {
+    const tops = state.projects.filter((p) => p.arena === a && !p.parent_id && p.status !== 'done');
+    const loose = state.items.filter((i) => i.status === 'active' && i.arena === a && !i.project_id).length;
+    const nodeHTML = (p, lv) => {
+      const st = nodeStats(projDescIds(p.id));
+      const warn = !st.n && p.kind !== 'tracking' ? '<span class="warn">다음 행동 없음</span>' : '';
+      return `<button class="node lv${lv} ${state.treeSel === p.id ? 'sel' : ''}" data-node="${p.id}"><span class="nm">${lv ? '└ ' : ''}${esc(p.name)}${KIND[p.kind] ? `<span class="kd">${KIND[p.kind]}</span>` : ''}</span>${st.late ? `<span class="late">${st.late} 밀림</span>` : ''}${warn}<span class="cnt">${st.n}</span></button>`;
+    };
+    if (!tops.length && !loose) return '';
+    return `<section class="tree-arena"><h2><span class="dot ${arenaHealth(a)}"></span>${esc(a)}</h2>
+      ${tops.map((p) => nodeHTML(p, 0) + childProjects(p.id).filter((c) => c.status !== 'done').map((c) => nodeHTML(c, 1)).join('')).join('')}
+      ${loose ? `<button class="node lv0 ${state.treeSel === 'loose:' + a ? 'sel' : ''}" data-node="loose:${esc(a)}"><span class="nm" style="font-weight:400;color:var(--muted)">소속 없는 할 일</span><span class="cnt">${loose}</span></button>` : ''}
+    </section>`;
+  }).join('') || '<p class="empty">아직 사업·프로젝트가 없어요.</p>';
+  const det = $('#tree-detail');
+  if (!state.treeSel) { det.hidden = true; return; }
+  det.hidden = false;
+  let its, title;
+  if (state.treeSel.startsWith('loose:')) { const a = state.treeSel.slice(6); its = state.items.filter((i) => i.status === 'active' && i.arena === a && !i.project_id); title = `${a} · 소속 없는 할 일`; }
+  else { const p = projById(state.treeSel); its = nodeStats(projDescIds(state.treeSel)).its; title = p ? `${p.arena} › ${p.name}` : ''; }
+  $('#tree-detail-title').textContent = title;
+  $('#l-tree').innerHTML = its.sort((x, y) => (x.due || '9999').localeCompare(y.due || '9999')).map((i) => rowHTML(i, { arrow: i.kind === 'requested' })).join('') || emptyLi('진행 중인 할 일이 없어요. 다음 행동을 하나 넣어 두세요.');
+}
+function openProject() {
+  openSheet(`<h3>사업·프로젝트 추가</h3>
+    <label>이름<input type="text" id="p-name" placeholder="예) 리콜라"></label>
+    <div class="two">
+      <label>판<select id="p-arena">${ARENAS.map((a) => `<option>${esc(a)}</option>`).join('')}</select></label>
+      <label>종류<select id="p-kind"><option value="business">사업</option><option value="long">장기 프로젝트</option><option value="tracking">트래킹</option></select></label>
+    </div>
+    <label>상위 (선택)<select id="p-parent"><option value="">없음 — 최상위</option>${state.projects.filter((p) => !p.parent_id).map((p) => `<option value="${p.id}">${esc(p.arena)} › ${esc(p.name)}</option>`).join('')}</select></label>
+    <label>Claude가 알아볼 이름들 (쉼표로, 선택)<input type="text" id="p-alias" placeholder="예) Ricola, 리콜라 캔디"></label>
+    <button class="btn dark wide" id="p-save">추가</button>`, (s) => {
+    $('#p-parent', s).addEventListener('change', () => { const p = projById($('#p-parent', s).value); if (p) $('#p-arena', s).value = p.arena; });
+    $('#p-save', s).addEventListener('click', async () => {
+      const name = $('#p-name', s).value.trim(); if (!name) return;
+      const parent = $('#p-parent', s).value || null;
+      const aliases = $('#p-alias', s).value.split(',').map((x) => x.trim()).filter(Boolean);
+      const { error } = await sb.from('projects').insert({ name, arena: $('#p-arena', s).value, kind: $('#p-kind', s).value, parent_id: parent, aliases: aliases.length ? aliases : [name], sort: state.projects.length });
+      if (error) toast('실패: ' + error.message); else { closeSheet(); toast('추가했어요.'); load(); }
+    });
+  });
+}
+
 /* ---------- 내보내기 ---------- */
 async function exportAll() {
-  const [a, g] = await Promise.all([sb.from('items').select('*').order('created_at'), sb.from('request_groups').select('*')]);
+  const [a, g, pr] = await Promise.all([sb.from('items').select('*').order('created_at'), sb.from('request_groups').select('*'), sb.from('projects').select('*')]);
   if (a.error) { toast('내보내기 실패: ' + a.error.message); return; }
   const stamp = today();
   const dl = (name, text, type) => {
@@ -507,7 +595,7 @@ async function exportAll() {
     const el = document.createElement('a'); el.href = url; el.download = name; document.body.appendChild(el); el.click(); el.remove();
     setTimeout(() => URL.revokeObjectURL(url), 2000);
   };
-  dl(`kkamuk-${stamp}.json`, JSON.stringify({ exported_at: new Date().toISOString(), items: a.data, request_groups: g.data || [] }, null, 2), 'application/json');
+  dl(`kkamuk-${stamp}.json`, JSON.stringify({ exported_at: new Date().toISOString(), items: a.data, request_groups: g.data || [], projects: pr.data || [] }, null, 2), 'application/json');
   const cols = ['created_at', 'status', 'kind', 'arena', 'title', 'person', 'due', 'hard_due', 'source', 'raw', 'ai_note', 'done_at'];
   const cell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
   const csv = '﻿' + [cols.join(','), ...a.data.map((r) => cols.map((c) => cell(r[c])).join(','))].join('\n');
