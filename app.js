@@ -7,7 +7,7 @@ const sb = createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, {
 
 const ARENAS = cfg.arenas || ['편한가', '달팩토리', '플레인에그', '개인'];
 const KIND_LABEL = { mine: '내 할 일', received: '받은 요청', requested: '보낸 요청' };
-const SRC_LABEL = { input: '직접 입력', voice: '음성', share: '공유', flow: 'Flow', call: '통화', claude: 'Claude' };
+const SRC_LABEL = { input: '직접 입력', voice: '음성', share: '공유', flow: 'Flow', call: '통화', claude: 'Claude', mail: '메일' };
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
