@@ -12,7 +12,7 @@ create table if not exists public.items (
   arena text,                                 -- 판: 편한가 / 달팩토리 / 플레인에그 / 개인
   person text,                                -- 받은 요청: 요청한 사람 / 보낸 요청: 맡은 사람
   source text not null default 'input'
-    check (source in ('input','voice','share','flow','call','claude','mail')),
+    check (source in ('input','voice','share','flow','call','claude','mail','notion','recording','slack')),
   due date,                                   -- 마감
   hard_due boolean not null default false,    -- 진짜 마감 여부
   snooze_until date,                          -- "내일로" 눌렀을 때 다시 보일 날

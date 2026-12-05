@@ -7,7 +7,7 @@ const sb = createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, {
 
 const ARENAS = cfg.arenas || ['편한가', '달팩토리', '플레인에그', '개인'];
 const KIND_LABEL = { mine: '내 할 일', received: '받은 요청', requested: '보낸 요청' };
-const SRC_LABEL = { input: '직접 입력', voice: '음성', share: '공유', flow: 'Flow', call: '통화', claude: 'Claude', mail: '메일' };
+const SRC_LABEL = { input: '직접 입력', voice: '음성', share: '공유', flow: 'Flow', call: '통화', claude: 'Claude', mail: '메일', notion: '노션 회의록', recording: '녹음·통화', slack: '슬랙' };
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -120,8 +120,10 @@ async function handleShareParams() {
   if (!parts.length) return;
   history.replaceState(null, '', location.pathname);
   const raw = [...new Set(parts)].join('\n');
-  const ok = await addItem({ raw, status: 'inbox', source: 'share' });
-  if (ok) toast('수신함에 넣었어요. Claude가 곧 정리합니다.');
+  // 긴 글(통화·녹음 텍스트, 회의 메모)은 할 일만 뽑고 원문은 지운다
+  const isLong = raw.length > 400;
+  const ok = await addItem({ raw, status: 'inbox', source: isLong ? 'recording' : 'share' });
+  if (ok) toast(isLong ? '긴 글이라 할 일만 뽑고 원문은 지울게요. Claude가 곧 정리합니다.' : '수신함에 넣었어요. Claude가 곧 정리합니다.');
 }
 
 /* ---------- 분류 ---------- */
@@ -419,10 +421,12 @@ function openSettings() {
   openSheet(`<h3>설정</h3>
     <p class="small muted" style="margin:0">로그인: ${esc(state.user?.email || '')}</p>
     <button class="btn wide" id="st-groups">요청자 그룹 편집</button>
+    <button class="btn wide" id="st-export">내 기록 전체 내보내기 (JSON·CSV)</button>
     <button class="btn wide" id="st-reload">새로고침</button>
     <button class="btn wide" id="st-logout">로그아웃</button>`, (s) => {
     $('#st-groups', s).addEventListener('click', openGroups);
     $('#st-reload', s).addEventListener('click', () => { closeSheet(); load(); });
+    $('#st-export', s).addEventListener('click', exportAll);
     $('#st-logout', s).addEventListener('click', async () => { await sb.auth.signOut(); closeSheet(); });
   });
 }
@@ -444,6 +448,24 @@ function openGroups() {
       if (error) toast('실패: ' + error.message); else { await load(); openGroups(); }
     });
   });
+}
+
+/* ---------- 내보내기: 기록의 주인은 나 ---------- */
+async function exportAll() {
+  const [a, g] = await Promise.all([sb.from('items').select('*').order('created_at'), sb.from('request_groups').select('*')]);
+  if (a.error) { toast('내보내기 실패: ' + a.error.message); return; }
+  const stamp = today();
+  const dl = (name, text, type) => {
+    const url = URL.createObjectURL(new Blob([text], { type }));
+    const el = document.createElement('a'); el.href = url; el.download = name; document.body.appendChild(el); el.click(); el.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  };
+  dl(`kkamuk-${stamp}.json`, JSON.stringify({ exported_at: new Date().toISOString(), items: a.data, request_groups: g.data || [] }, null, 2), 'application/json');
+  const cols = ['created_at', 'status', 'kind', 'arena', 'title', 'person', 'due', 'hard_due', 'source', 'raw', 'ai_note', 'done_at'];
+  const cell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const csv = '\ufeff' + [cols.join(','), ...a.data.map((r) => cols.map((c) => cell(r[c])).join(','))].join('\n');
+  dl(`kkamuk-${stamp}.csv`, csv, 'text/csv');
+  toast(`${a.data.length}건을 내보냈어요.`);
 }
 
 /* ---------- 서비스 워커 ---------- */
