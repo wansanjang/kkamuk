@@ -49,7 +49,7 @@ function applyTheme(t) {
   document.documentElement.toggleAttribute('data-theme', dark);
   if (dark) document.documentElement.setAttribute('data-theme', 'dark');
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute('content', dark ? '#121316' : '#FAFAF7');
+  if (meta) meta.setAttribute('content', dark ? '#17171C' : '#F2F4F6');
 }
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => { if (getTheme() === 'auto') applyTheme('auto'); });
 applyTheme(getTheme());
@@ -376,6 +376,8 @@ function render() {
   const b = buckets();
   const d = new Date();
   $('#today-label').textContent = `${pad(d.getMonth() + 1)}.${pad(d.getDate())} ${WD[d.getDay()]} · ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  state.counts = { today: b.todayL.length, inbox: b.inbox.length, active: b.active.length };
+  renderGreet();
   $('#n-today').textContent = b.todayL.length;
   $('#n-late').textContent = b.late.length;
   $('#l-late-label').textContent = b.myTurn.length ? `내 차례 ${b.myTurn.length} · 밀림 ${b.late.length - b.myTurn.length}` : '밀리는 요청';
@@ -395,7 +397,7 @@ function render() {
   const f = $('#focus');
   if (pick) {
     f.className = 'focus'; f.dataset.id = pick.i.id;
-    f.innerHTML = `<span class="k">지금 까먹고 있는 것 같아요.</span>
+    f.innerHTML = `<span class="k">지금 까먹고 있는 것 같아요</span>
       <button class="t" data-act="edit">${esc(pick.i.title || pick.i.raw)}</button>
       <span class="m">${[pick.i.kind === 'requested' && pick.i.person ? '→ ' + esc(pick.i.person) : pick.i.person ? esc(pick.i.person) + ' 요청' : '', pick.i.arena ? esc(pick.i.arena) : '', esc(pick.why)].filter(Boolean).join(' · ')}</span>
       <div class="row2">${pick.i.kind === 'requested' ? (pick.i.ball === 'me' ? '<button class="b1" data-act="ball-them">답하고 넘겼음</button>' : '<button class="b1" data-act="nudge-person">재촉 문구</button>') : '<button class="b1" data-act="done">쳐냈다</button>'}<button class="b2" data-act="tomorrow">내일 아침으로</button></div>`;
@@ -444,11 +446,27 @@ function render() {
     .map((i) => rowHTML(i, { noCheck: true, right: `<span class="tag">${i.done_at ? fmtDate(i.done_at.slice(0, 10)) : ''}</span>` })).join('') || emptyLi('없어요.');
 }
 
+/* ---------- 인사말 ---------- */
+function renderGreet() {
+  const d = new Date(); const c = state.counts || {};
+  const who = (cfg.name || '원선') + '님';
+  $('#greet-date').textContent = `${d.getMonth() + 1}월 ${d.getDate()}일 ${WD[d.getDay()]}요일`;
+  const g = {
+    today: c.today ? `${who}, 오늘 쳐낼 게 <em>${c.today}개</em> 있어요` : `${who}, 오늘 급한 건 <em>없어요</em>`,
+    inbox: c.inbox ? `비서가 정리한 <em>${c.inbox}건</em>,<br class="m-br"> 맞는지만 봐주세요` : '확인할 게 <em>없어요</em>',
+    tree: `사업별로 굴러가는 일 <em>${c.active || 0}개</em>`,
+    all: '전체 기록',
+  };
+  $('#greet').innerHTML = g[state.view] || '';
+}
+
 /* ---------- 화면 전환 ---------- */
 function setView(v) {
   state.view = v;
   ['today', 'inbox', 'tree', 'all'].forEach((n) => ($('#view-' + n).hidden = n !== v));
   $('#focus').hidden = v !== 'today';
+  $('.headrow .summary').hidden = v !== 'today'; $('#arenas').hidden = v === 'inbox';
+  renderGreet();
   $$('[data-view]').forEach((b) => b.classList.toggle('active', b.dataset.view === v));
   window.scrollTo(0, 0);
 }
@@ -730,8 +748,8 @@ function renderTree() {
     const loose = state.items.filter((i) => i.status === 'active' && i.arena === a && !i.project_id).length;
     const nodeHTML = (p, lv) => {
       const st = nodeStats(projDescIds(p.id));
-      const warn = !st.n && p.kind !== 'tracking' ? '<span class="warn">다음 행동 없음</span>' : '';
-      return `<button class="node lv${lv} ${state.treeSel === p.id ? 'sel' : ''}" data-node="${p.id}"><span class="nm">${lv ? '└ ' : ''}${esc(p.name)}${KIND[p.kind] ? `<span class="kd">${KIND[p.kind]}</span>` : ''}</span>${st.late ? `<span class="late">${st.late} 밀림</span>` : ''}${warn}<span class="cnt">${st.n}</span></button>`;
+      const warn = !st.n && p.kind !== 'tracking' ? '<span class="warn">다음 행동이 없어요</span>' : '';
+      return `<button class="node lv${lv} ${state.treeSel === p.id ? 'sel' : ''}" data-node="${p.id}"><span class="nm">${esc(p.name)}${KIND[p.kind] ? `<span class="kd">${KIND[p.kind]}</span>` : ''}</span>${st.late ? `<span class="late">밀림 ${st.late}</span>` : ''}${warn}<span class="cnt">${st.n}</span></button>`;
     };
     if (!tops.length && !loose) return '';
     return `<section class="tree-arena"><h2><span class="dot ${arenaHealth(a)}"></span>${esc(a)}</h2>

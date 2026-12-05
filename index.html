@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#FAFAF7">
+<meta name="theme-color" content="#F2F4F6">
 <title>까먹지마</title>
 <script>
 (function(){var t='auto';try{t=localStorage.getItem('kkamuk-theme')||'auto'}catch(e){}
@@ -13,8 +13,8 @@ if(d)document.documentElement.setAttribute('data-theme','dark');})();
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
-<link rel="stylesheet" href="styles.css?v=9">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap">
+<link rel="stylesheet" href="styles.css?v=11">
 </head>
 <body>
 
@@ -34,29 +34,30 @@ if(d)document.documentElement.setAttribute('data-theme','dark');})();
 
 <div id="app" class="app" hidden>
   <aside class="side">
-    <p class="brand">까먹지마</p>
+    <p class="brand"><span class="logo">까</span>까먹지마</p>
     <nav class="side-nav">
-      <button data-view="today" class="nav-item active">오늘</button>
-      <button data-view="inbox" class="nav-item">수신함 <span class="badge" data-count="inbox"></span></button>
-      <button data-view="tree" class="nav-item">판별 보기</button>
-      <button data-view="all" class="nav-item">전체 기록</button>
-      <button data-action="settings" class="nav-item">설정</button>
+      <button data-view="today" class="nav-item active"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11 12 4l8 7v9h-5v-6H9v6H4z"/></svg><span>오늘</span></button>
+      <button data-view="inbox" class="nav-item"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 13h5l1 3h6l1-3h5"/><path d="M5 5h14l2 8v6H3v-6z"/></svg><span>수신함</span><span class="badge" data-count="inbox"></span></button>
+      <button data-view="tree" class="nav-item"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="5" rx="1"/><rect x="3" y="16" width="6" height="5" rx="1"/><rect x="15" y="16" width="6" height="5" rx="1"/><path d="M12 8v4M6 16v-4h12v4"/></svg><span>사업별</span></button>
+      <button data-view="all" class="nav-item"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>기록</span></button>
+      <button data-action="settings" class="nav-item"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span>설정</span></button>
     </nav>
     <div class="side-arenas" id="side-arenas"></div>
     <div class="sync" id="sync"></div>
   </aside>
 
   <main class="main">
-    <div class="topbar"><span class="mono" id="today-label"></span><span><span class="mono" id="sync-mini"></span> <button class="avatar" data-action="settings" aria-label="설정">원</button></span></div>
+    <div class="topbar"><span class="brand-m">까먹지마</span><span class="tb-r"><span id="today-label" hidden></span><span id="sync-mini"></span><button class="avatar" data-action="settings" aria-label="설정">원</button></span></div>
+    <div class="greet"><p id="greet-date"></p><h1 id="greet"></h1></div>
     <div class="modebar" id="modebar"></div>
 
     <div class="headrow">
       <div class="summary">
         <button data-jump="sec-today"><span class="n red" id="n-today">0</span><span class="l">오늘까지</span></button>
         <button data-jump="sec-req"><span class="n" id="n-late">0</span><span class="l" id="l-late-label">밀리는 요청</span></button>
-        <button data-view="inbox"><span class="n blue" id="n-inbox">0</span><span class="l">수신함</span></button>
+        <button data-view="inbox"><span class="n blue" id="n-inbox">0</span><span class="l">확인할 것</span></button>
       </div>
-      <label class="pc-capture"><span class="kbd">N</span><input id="pc-input" type="text" placeholder="떠오른 걸 던져 넣으세요 — Enter" aria-label="할 일 넣기"></label>
+      <label class="pc-capture"><span class="kbd">N</span><input id="pc-input" type="text" placeholder="까먹기 전에 던져 넣기 — Enter" aria-label="할 일 넣기"></label>
     </div>
     <nav class="arenas" id="arenas"></nav>
 
@@ -72,7 +73,7 @@ if(d)document.documentElement.setAttribute('data-theme','dark');})();
         <section class="sec" id="sec-req"><h2>보낸 요청 <span class="c" id="c-requested"></span></h2><ul class="list" id="l-requested"></ul></section>
       </div>
       <div class="col inbox-col">
-        <section class="sec"><h2>수신함 <span class="c blue" id="c-inbox-side"></span></h2><div id="l-inbox-side"></div></section>
+        <section class="sec"><h2>확인할 것 <span class="c blue" id="c-inbox-side"></span></h2><div id="l-inbox-side"></div></section>
       </div>
     </section>
 
@@ -87,7 +88,7 @@ if(d)document.documentElement.setAttribute('data-theme','dark');})();
     <section id="view-tree" class="view" hidden>
       <div id="tree"></div>
       <section class="sec" id="tree-detail" hidden><h2 id="tree-detail-title"></h2><ul class="list" id="l-tree"></ul></section>
-      <button class="btn wide" style="margin-top:18px" data-action="add-project">사업·프로젝트 추가</button>
+      <button class="add-proj" data-action="add-project"><span>+</span>사업·프로젝트 추가하기</button>
     </section>
 
     <section id="view-all" class="view" hidden>
@@ -99,14 +100,14 @@ if(d)document.documentElement.setAttribute('data-theme','dark');})();
 
   <div class="dock">
     <form class="capture" id="capture">
-      <input id="cap-input" type="text" placeholder="떠오른 걸 던져 넣으세요" aria-label="할 일 넣기" enterkeyhint="send">
+      <input id="cap-input" type="text" placeholder="까먹기 전에 던져 넣기" aria-label="할 일 넣기" enterkeyhint="send">
       <button type="button" class="mic" id="cap-mic" aria-label="말로 넣기"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"></rect><path d="M5 11a7 7 0 0 0 14 0M12 18v3"></path></svg></button>
     </form>
     <nav class="tabs">
-      <button data-view="today" class="active">오늘</button>
-      <button data-view="inbox">수신함<span class="badge" data-count="inbox"></span></button>
-      <button data-view="tree">판별</button>
-      <button data-view="all">기록</button>
+      <button data-view="today" class="active"><span class="ti"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11 12 4l8 7v9h-5v-6H9v6H4z"/></svg></span>오늘</button>
+      <button data-view="inbox"><span class="ti"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 13h5l1 3h6l1-3h5"/><path d="M5 5h14l2 8v6H3v-6z"/></svg><span class="badge" data-count="inbox"></span></span>수신함</button>
+      <button data-view="tree"><span class="ti"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="5" rx="1"/><rect x="3" y="16" width="6" height="5" rx="1"/><rect x="15" y="16" width="6" height="5" rx="1"/><path d="M12 8v4M6 16v-4h12v4"/></svg></span>사업별</button>
+      <button data-view="all"><span class="ti"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>기록</button>
     </nav>
   </div>
 </div>
@@ -115,10 +116,10 @@ if(d)document.documentElement.setAttribute('data-theme','dark');})();
 <div id="sheet" class="sheet" hidden role="dialog" aria-modal="true"></div>
 <div id="toast" class="toast" hidden></div>
 
-<p id="boot-msg" style="padding:24px;font-family:sans-serif;color:#6B6F76">불러오는 중…</p>
-<script src="vendor/supabase.js?v=9"></script>
-<script src="config.js?v=9"></script>
-<script type="module" src="app.js?v=9"></script>
+<p id="boot-msg" style="padding:24px;font-family:sans-serif;color:#8B95A1">불러오는 중…</p>
+<script src="vendor/supabase.js?v=11"></script>
+<script src="config.js?v=11"></script>
+<script type="module" src="app.js?v=11"></script>
 <script>setTimeout(function(){var m=document.getElementById("boot-msg");if(m&&document.getElementById("login").hidden&&document.getElementById("app").hidden){m.textContent="앱을 불러오지 못했어요. 새로고침(Ctrl+Shift+R)해 보시고, 그래도 안 되면 다른 브라우저에서 열어 주세요.";}},8000);</script>
 </body>
 </html>
