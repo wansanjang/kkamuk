@@ -1,0 +1,62 @@
+-- 까먹지마 (가칭) — 데이터베이스 구조
+-- 일의 단위 = 요청. kind: mine(나에게 한 요청) / received(받은 요청) / requested(보낸 요청)
+
+create table if not exists public.items (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  raw text,                                   -- 원문 (공유·입력 그대로)
+  title text,                                 -- 다음 행동 한 줄 (AI 또는 사람이 정리)
+  kind text check (kind in ('mine','received','requested')),
+  status text not null default 'inbox'
+    check (status in ('inbox','active','done','dropped','someday')),
+  arena text,                                 -- 판: 편한가 / 달팩토리 / 플레인에그 / 개인
+  person text,                                -- 받은 요청: 요청한 사람 / 보낸 요청: 맡은 사람
+  source text not null default 'input'
+    check (source in ('input','voice','share','flow','call','claude')),
+  due date,                                   -- 마감
+  hard_due boolean not null default false,    -- 진짜 마감 여부
+  snooze_until date,                          -- "내일로" 눌렀을 때 다시 보일 날
+  ai_suggested boolean not null default false,-- AI가 정리한 제안이 채워져 있음
+  ai_note text,                               -- AI 메모 (근거, 재촉 문구 등)
+  external_id text,                           -- Flow 업무 ID 등 외부 연결 키
+  done_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create unique index if not exists items_user_external_idx
+  on public.items (user_id, external_id) where external_id is not null;
+create index if not exists items_user_status_idx on public.items (user_id, status);
+
+create or replace function public.touch_updated_at() returns trigger
+language plpgsql as $$
+begin
+  new.updated_at = now();
+  if new.status = 'done' and (old.status is distinct from 'done') then
+    new.done_at = now();
+  end if;
+  return new;
+end $$;
+
+drop trigger if exists items_touch on public.items;
+create trigger items_touch before update on public.items
+  for each row execute function public.touch_updated_at();
+
+alter table public.items enable row level security;
+
+drop policy if exists "own items" on public.items;
+create policy "own items" on public.items
+  for all using (user_id = auth.uid()) with check (user_id = auth.uid());
+
+-- 받은 요청 그룹 (요청자 그룹 편집용)
+create table if not exists public.request_groups (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  name text not null,           -- 화면에 보일 그룹 이름 (예: 대표님)
+  match_people text[] not null default '{}',  -- 이 그룹에 묶을 요청자 이름들
+  sort int not null default 0
+);
+alter table public.request_groups enable row level security;
+drop policy if exists "own groups" on public.request_groups;
+create policy "own groups" on public.request_groups
+  for all using (user_id = auth.uid()) with check (user_id = auth.uid());

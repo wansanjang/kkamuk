@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1A1A1A">
+<title>까먹지마</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://cdn.jsdelivr.net">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<!-- 로그인 -->
+<section id="login" class="login" hidden>
+  <div class="login-box">
+    <h1>까먹지마</h1>
+    <p class="muted">받은 요청, 보낸 요청, 내 할 일. 하나도 안 까먹게.</p>
+    <form id="login-form">
+      <label>이메일<input type="email" name="email" required autocomplete="email"></label>
+      <label>비밀번호<input type="password" name="password" required minlength="6" autocomplete="current-password"></label>
+      <button type="submit" class="btn primary">로그인</button>
+      <button type="button" id="signup-btn" class="btn">처음이면 가입</button>
+      <p id="login-msg" class="muted small"></p>
+    </form>
+  </div>
+</section>
+
+<!-- 앱 -->
+<div id="app" class="app" hidden>
+  <aside class="side">
+    <p class="brand">까먹지마</p>
+    <button class="btn primary wide" data-action="add">할 일 넣기 <span class="kbd">N</span></button>
+    <nav class="side-nav">
+      <button data-view="today" class="nav-item active">오늘</button>
+      <button data-view="inbox" class="nav-item">수신함 <span class="badge" data-count="inbox"></span></button>
+      <button data-view="all" class="nav-item">전체 목록</button>
+      <button data-action="settings" class="nav-item">설정</button>
+    </nav>
+  </aside>
+
+  <main class="main">
+    <header class="top">
+      <p class="muted small" id="today-label"></p>
+      <h1 id="headline">불러오는 중…</h1>
+      <div class="top-row">
+        <button class="nudge" data-action="nudge">
+          <span class="nudge-t">지금 까먹고 있는 것 같아요.</span>
+          <span class="nudge-s">우선순위 별로 체크해봐요</span>
+        </button>
+        <button class="inbox-link" data-view="inbox"><span class="badge blue" data-count="inbox">0</span> 수신함 — 일복 터졌군요. <b>확인하기</b></button>
+      </div>
+      <div class="chips" id="arena-chips"></div>
+    </header>
+
+    <!-- 오늘 -->
+    <section id="view-today" class="view grid">
+      <div class="col">
+        <section class="card">
+          <h2>오늘까지 해야 하는 것 <span class="cnt red" id="c-today"></span></h2>
+          <ul class="list" id="l-today"></ul>
+        </section>
+        <section class="card">
+          <h2>내일 미뤄도 되는 것 <span class="cnt" id="c-later"></span></h2>
+          <ul class="list" id="l-later"></ul>
+        </section>
+      </div>
+      <div class="col">
+        <section class="card">
+          <h2>받은 요청 <span class="sub">Received</span><button class="link" data-action="groups">요청자 그룹 편집</button></h2>
+          <div id="l-received"></div>
+        </section>
+        <section class="card">
+          <h2>보낸 요청 <span class="sub">Requested</span><span class="cnt" id="c-requested"></span></h2>
+          <ul class="list" id="l-requested"></ul>
+        </section>
+      </div>
+      <div class="col inbox-col">
+        <section class="card">
+          <h2>수신함 <span class="cnt blue" id="c-inbox-side"></span></h2>
+          <div id="l-inbox-side"></div>
+        </section>
+      </div>
+    </section>
+
+    <!-- 수신함 -->
+    <section id="view-inbox" class="view" hidden>
+      <section class="card">
+        <h2>수신함 <span class="cnt blue" id="c-inbox"></span></h2>
+        <p class="muted small">AI가 정리해 둔 건 확정만 누르세요. 아직 정리 전인 건 매시간 Claude가 정리합니다.</p>
+        <div id="l-inbox"></div>
+        <button class="btn dark wide" data-action="confirm-all" id="confirm-all" hidden>정리된 것 모두 확정</button>
+      </section>
+    </section>
+
+    <!-- 전체 -->
+    <section id="view-all" class="view" hidden>
+      <section class="card">
+        <h2>진행 중 전체 <span class="cnt" id="c-all"></span></h2>
+        <ul class="list" id="l-all"></ul>
+      </section>
+      <section class="card">
+        <h2>언젠가</h2>
+        <ul class="list" id="l-someday"></ul>
+      </section>
+      <section class="card">
+        <h2>최근 완료</h2>
+        <ul class="list" id="l-done"></ul>
+      </section>
+    </section>
+  </main>
+
+  <nav class="bottom">
+    <button data-view="today" class="active">오늘</button>
+    <button data-view="inbox">수신함 <span class="badge" data-count="inbox"></span></button>
+    <span class="fab-wrap"><button class="fab" data-action="add" aria-label="할 일 넣기">+</button></span>
+    <button data-view="all">전체</button>
+    <button data-action="settings">설정</button>
+  </nav>
+</div>
+
+<!-- 시트(모달) -->
+<div id="sheet-bg" class="sheet-bg" hidden></div>
+<div id="sheet" class="sheet" hidden role="dialog" aria-modal="true"></div>
+<div id="toast" class="toast" hidden></div>
+
+<script src="config.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>
