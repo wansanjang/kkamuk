@@ -142,6 +142,52 @@ input,textarea,select{font:inherit;color:inherit}
 
 .toast{position:fixed;left:50%;bottom:130px;transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:11px 16px;border-radius:12px;font-size:14px;z-index:30;max-width:90vw}
 
+
+/* 모드(회사/개인) */
+.modebar{padding:12px 0 2px;display:flex;flex-direction:column;gap:8px}
+.mode-row{display:flex;align-items:center;gap:10px}
+.mode-seg{display:grid;grid-template-columns:1fr 1fr;background:var(--soft);border-radius:10px;padding:3px;flex-shrink:0}
+.mode-seg button{padding:7px 14px;font-size:13px;border-radius:8px;color:var(--ink2)}
+.mode-seg button.on{background:var(--card);font-weight:700;color:var(--act-ink)}
+.modebar[data-cur="side"] .mode-seg button.on{color:var(--green)}
+.mode-sub{font-size:11px;color:var(--muted);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mode-out{margin-left:auto;flex-shrink:0}
+.mode-row2{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center}
+.mode-hidden{font-size:11px;color:var(--muted)}
+.hotline{font-size:12px;font-weight:700;color:var(--signal-ink);background:var(--signal-bg);border-radius:8px;padding:6px 10px;text-align:left;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* 수신함: 확실 / 확인 필요 */
+.sure{border:1px solid var(--rule);border-radius:14px;padding:12px 14px;margin-top:10px;background:var(--card);display:flex;flex-direction:column;gap:6px}
+.sure-h{display:flex;align-items:center;gap:8px;font-size:13px}
+.sure-h .muted{margin-left:auto;font-size:11px}
+.ok-dot{width:8px;height:8px;border-radius:4px;background:var(--dot-green);flex-shrink:0}
+.sure-list{display:flex;flex-direction:column}
+.sure-row{display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--rule)}
+.sure-row .row-title{font-size:14px}
+.sure-row .pill{font-size:11px;flex-shrink:0}
+.sure-btns{display:grid;grid-template-columns:1fr 1.6fr;gap:8px;padding-top:6px}
+.sure-btns .btn.primary{padding:10px 12px;font-size:14px}
+.check-h{color:var(--amber)!important}
+.icard .why{font-size:12px;font-weight:700;color:var(--amber);background:var(--amber-bg);border-radius:8px;padding:7px 10px}
+
+/* 보낸 요청: 내 차례 / 상대 차례 */
+.turn-me{color:var(--signal)!important}
+.t-me{color:var(--signal)}
+.tag.me{color:var(--signal);font-weight:700}
+.pass-btn{font-size:12px;font-weight:700;color:var(--paper);background:var(--ink);border-radius:8px;padding:7px 10px;white-space:nowrap}
+
+/* 퇴근 · 하루 닫기 */
+.cl-bar{height:4px;background:var(--rule);border-radius:2px;overflow:hidden}
+.cl-bar span{display:block;height:4px;background:var(--ink)}
+.cl-card{border:1px solid var(--rule);background:var(--card);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:8px}
+.cl-card .src{font-family:var(--mono);font-size:11px;color:var(--muted)}
+.cl-card .sugg{font-size:18px;font-weight:700;line-height:1.4}
+.cl-acts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.cl-acts .btn{padding:14px 0}
+.close-acts{display:flex;gap:4px;flex-shrink:0}
+.close-row.closed .row-title{color:var(--muted);text-decoration:line-through}
+.sheet:has(.close-row){width:min(760px,94vw)!important}
+
 /* 태블릿 */
 @media (min-width:760px){
   .main{padding:24px 32px 150px}

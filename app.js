@@ -13,7 +13,32 @@ const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-const state = { items: [], groups: [], projects: [], view: 'today', arena: null, user: null, treeSel: null };
+const state = { items: [], groups: [], projects: [], sessions: [], view: 'today', arena: null, user: null, treeSel: null, sureOpen: false, mode: 'work', modeHow: 'auto' };
+
+/* ---------- 모드(회사 / 개인 프로젝트) ---------- */
+const WORK_ARENAS = cfg.workArenas || ['편한가'];
+const MODE_LABEL = { work: '회사', side: '개인 프로젝트' };
+const isWide = () => matchMedia('(min-width:1200px)').matches;
+function inMode(it, mode) { if (!it.arena) return true; return mode === 'work' ? WORK_ARENAS.includes(it.arena) : !WORK_ARENAS.includes(it.arena); }
+function autoMode() { const d = new Date(); const wd = d.getDay(); const h = d.getHours(); return wd >= 1 && wd <= 5 && h >= 9 && h < 19 ? 'work' : 'side'; }
+function todaySessions() { const t = today(); return state.sessions.filter((s) => ymd(new Date(s.start_at)) === t); }
+function openSession() { return todaySessions().find((s) => !s.end_at) || null; }
+function resolveMode() {
+  const open = openSession();
+  if (open) return { mode: open.mode, how: 'session', session: open };
+  const last = todaySessions()[0];
+  if (last) return { mode: 'side', how: last.mode === 'work' ? 'after-work' : 'after-side', session: null };
+  return { mode: autoMode(), how: 'auto', session: null };
+}
+async function startSession(mode) {
+  const nowIso = new Date().toISOString();
+  const open = openSession();
+  if (open && open.mode === mode) return;
+  if (open) await sb.from('work_sessions').update({ end_at: nowIso }).eq('id', open.id);
+  const { error } = await sb.from('work_sessions').insert({ mode, start_at: nowIso });
+  if (error) { toast('실패: ' + error.message); return; }
+  await load(); toast(`${MODE_LABEL[mode]} 출근 — ${MODE_LABEL[mode]} 일만 보여요.`);
+}
 
 /* ---------- 테마 ---------- */
 const THEME_KEY = 'kkamuk-theme';
@@ -122,14 +147,16 @@ async function load() {
 }
 async function loadInner() {
   const since = addDays(today(), -14);
-  const [a, g, pr] = await Promise.all([
+  const [a, g, pr, ws] = await Promise.all([
     sb.from('items').select('*').or(`status.in.(inbox,active,someday),done_at.gte.${since}`).order('created_at', { ascending: false }),
     sb.from('request_groups').select('*').order('sort'),
     sb.from('projects').select('*').order('sort'),
+    sb.from('work_sessions').select('*').gte('start_at', new Date(Date.now() - 2 * 86400000).toISOString()).order('start_at', { ascending: false }),
   ]);
   if (a.error) { showLoadError(a.error.message); return; }
   hideLoadError();
-  state.items = a.data || []; state.groups = g.data || []; state.projects = pr.data || [];
+  state.items = a.data || []; state.groups = g.data || []; state.projects = pr.data || []; state.sessions = ws.data || [];
+  const m = resolveMode(); state.mode = m.mode; state.modeHow = m.how;
   render();
 }
 async function addItem(fields) {
@@ -186,14 +213,17 @@ function openShareSheet(raw) {
 }
 
 /* ---------- 분류 ---------- */
-function visible(it) { return !state.arena || it.arena === state.arena; }
+function visible(it) { return state.arena ? it.arena === state.arena : inMode(it, state.mode); }
 function snoozed(it) { return it.snooze_until && it.snooze_until > today(); }
+const waitSince = (it) => ymdOf(it.ball_at || it.created_at);
+function ymdOf(iso) { return ymd(new Date(iso)); }
 function requestedState(it) {
   const t = today();
+  if (it.ball === 'me') return { cls: 'me', text: '내 차례' };
   if (it.due && it.due < t) return { cls: 'red', text: dueText(it) };
-  const age = daysBetween(it.updated_at.slice(0, 10), t);
-  if (age >= 3) return { cls: 'amber', text: `${age}일 무응답` };
-  return { cls: 'green', text: '진행 중' };
+  const age = daysBetween(waitSince(it), t);
+  if (age >= 3) return { cls: 'amber', text: `${age}일째` };
+  return { cls: 'green', text: age ? `${age}일째` : '오늘 보냄' };
 }
 function buckets() {
   const t = today();
@@ -204,9 +234,14 @@ function buckets() {
   const laterL = meLike.filter((i) => !(i.due && i.due <= t)).sort(sortDue);
   const received = active.filter((i) => i.kind === 'received').sort(sortDue);
   const requested = active.filter((i) => i.kind === 'requested').sort(sortDue);
+  const myTurn = requested.filter((i) => i.ball === 'me').sort((a, b) => (b.ball_at || '').localeCompare(a.ball_at || ''));
+  const theirTurn = requested.filter((i) => i.ball !== 'me').sort((a, b) => waitSince(a).localeCompare(waitSince(b)));
   const late = requested.filter((i) => requestedState(i).cls !== 'green');
   const inbox = state.items.filter((i) => i.status === 'inbox');
-  return { todayL, laterL, received, requested, late, inbox, active };
+  // 다른 모드에 숨겨진 것 + 숨겨도 꼭 보여야 하는 진짜 마감
+  const other = state.arena ? [] : state.items.filter((i) => i.status === 'active' && !inMode(i, state.mode) && !snoozed(i));
+  const hot = other.filter((i) => i.kind !== 'requested' && i.hard_due && i.due && i.due <= t);
+  return { todayL, laterL, received, requested, myTurn, theirTurn, late, inbox, active, hiddenN: other.length, hot };
 }
 function arenaHealth(name) {
   const t = today();
@@ -220,6 +255,7 @@ function topPick(b) {
   const picks = [
     ...b.todayL.filter((i) => i.due < t).map((i) => ({ i, why: dueText(i) })),
     ...b.todayL.filter((i) => i.hard_due && i.due === t).map((i) => ({ i, why: '진짜 마감 오늘' })),
+    ...b.myTurn.map((i) => ({ i, why: `내 차례${i.ball_note ? ' · ' + i.ball_note : ''}` })),
     ...b.late.filter((i) => i.due && i.due < t).map((i) => ({ i, why: `보낸 요청 ${dueText(i)}` })),
     ...b.todayL.map((i) => ({ i, why: '오늘 마감' })),
     ...b.late.map((i) => ({ i, why: requestedState(i).text })),
@@ -239,7 +275,7 @@ function metaLine(it, opts = {}) {
   return m.join(' · ');
 }
 function rowHTML(it, opts = {}) {
-  const meta = metaLine(it, opts);
+  const meta = [metaLine(it, opts), opts.note ? `<span class="t-me">${esc(opts.note)}</span>` : ''].filter(Boolean).join(' · ');
   const dt = it.due ? `<span class="tag ${it.due <= today() ? 'red' : ''}">${it.hard_due ? '●' : ''}${dueText(it)}</span>` : '';
   return `<li class="row" data-id="${it.id}">
     ${opts.noCheck ? '' : `<button class="check ${opts.dim ? 'dim' : ''}" data-act="done" aria-label="완료"></button>`}
@@ -267,9 +303,63 @@ function inboxCardHTML(it) {
     ${it.raw && it.raw !== it.title && !rec ? `<span class="raw">“${esc(it.raw.slice(0, 200))}${it.raw.length > 200 ? '…' : ''}”</span>` : ''}
     ${pills.length ? `<span class="pills">${pills.join('')}</span>` : ''}
     ${rec ? '<span class="small muted" style="font-size:11px">녹음 원문은 저장하지 않았어요</span>' : ''}
+    ${it.ai_confidence !== 'high' ? `<span class="why">왜 확인? ${esc(checkReason(it))}</span>` : ''}
     ${it.ai_note ? `<span class="muted" style="font-size:11px">${esc(it.ai_note)}</span>` : ''}
     <div class="actions"><button class="a-drop" data-act="drop">버리기</button><button class="a-edit" data-act="edit">고치기</button><button class="a-ok" data-act="confirm">확정</button></div>
   </div>`;
+}
+function checkReason(it) {
+  if (it.ai_check) return it.ai_check;
+  const n = it.ai_note || '';
+  if (!it.kind) return '종류(받은/보낸/내 일)를 못 정함';
+  if (/추정/.test(n)) return '추정한 부분이 있음';
+  return 'AI가 확신하지 못함';
+}
+function sureRowHTML(it) {
+  const k = it.kind ? `<span class="pill ${it.kind === 'requested' ? 'amber' : it.kind === 'received' ? 'blue' : ''}">${{ mine: '내 일', received: '받은', requested: '보낸' }[it.kind]}</span>` : '';
+  const d = it.due ? `<span class="tag ${it.due <= today() ? 'red' : ''}">${it.hard_due ? '●' : ''}${fmtDate(it.due)}</span>` : '<span class="tag">—</span>';
+  return `<div class="sure-row" data-id="${it.id}"><button class="row-body" data-act="edit"><span class="row-title">${esc(it.title || it.raw)}</span></button>${k}${d}</div>`;
+}
+function inboxHTML(inbox) {
+  const ready = inbox.filter((i) => i.ai_suggested);
+  const byNew = (x, y) => y.created_at.localeCompare(x.created_at);
+  const sure = ready.filter((i) => i.ai_confidence === 'high').sort(byNew);
+  const check = ready.filter((i) => i.ai_confidence !== 'high').sort(byNew);
+  const wait = inbox.filter((i) => !i.ai_suggested).sort(byNew);
+  if (!inbox.length) return '<p class="empty">수신함이 비었어요.</p>';
+  let h = '';
+  if (sure.length) {
+    h += `<div class="sure"><div class="sure-h"><span class="ok-dot"></span><b>확실한 것 ${sure.length}개</b><span class="muted small">AI가 자신 있게 정리함</span></div>
+      ${state.sureOpen ? sure.map(inboxCardHTML).join('') : `<div class="sure-list">${sure.map(sureRowHTML).join('')}</div>`}
+      <div class="sure-btns"><button class="btn sm" data-action="sure-toggle">${state.sureOpen ? '접기' : '펼쳐서 보기'}</button><button class="btn primary" data-action="confirm-all">${sure.length}개 한 번에 확정</button></div></div>`;
+  }
+  if (check.length) h += `<p class="group-label check-h">확인 필요 ${check.length}개</p>${check.map(inboxCardHTML).join('')}`;
+  if (wait.length) h += `<p class="group-label">정리 대기 ${wait.length}개 · 매시 17분에 정리</p>${wait.map(inboxCardHTML).join('')}`;
+  return h;
+}
+
+function requestedHTML(b) {
+  const meRows = b.myTurn.map((i) => rowHTML(i, { arrow: true, dim: true, note: i.ball_note || '상대가 답했어요', right: '<button class="pass-btn" data-act="ball-them">넘겼음</button>' })).join('');
+  const themRows = b.theirTurn.map((i) => {
+    const st = requestedState(i);
+    const right = `<span class="tag ${st.cls}">${st.text}</span>${st.cls !== 'green' ? '<button class="nudge-btn" data-act="nudge-person">재촉</button>' : ''}<button class="snz" data-act="ball-me" title="상대가 답했으면 눌러요">답 옴</button>`;
+    return rowHTML(i, { arrow: true, dim: true, right });
+  }).join('');
+  if (!b.requested.length) return '<p class="empty">보낸 요청이 없어요.</p>';
+  return `${b.myTurn.length ? `<p class="group-label turn-me">내 차례 ${b.myTurn.length} · 상대가 답했어요</p><ul class="list">${meRows}</ul>` : ''}
+    ${b.theirTurn.length ? `<p class="group-label">상대 차례 ${b.theirTurn.length} · 기다리는 중</p><ul class="list">${themRows}</ul>` : ''}`;
+}
+
+function modebarHTML(b) {
+  const m = state.mode, how = state.modeHow, s = openSession();
+  const sub = s ? `${hm(s.start_at)} 출근` : how === 'auto' ? '자동 · 평일 9~19시는 회사' : how === 'after-work' ? '회사 퇴근함 · 회사 일 숨김' : '오늘 닫음';
+  const hidden = b.hiddenN ? `<span class="mode-hidden">${MODE_LABEL[m === 'work' ? 'side' : 'work']} 일 ${b.hiddenN}개 숨김</span>` : '';
+  const hot = b.hot.length ? `<button class="hotline" data-id="${b.hot[0].id}" data-act="edit">${m === 'work' ? '개인' : '회사'} 진짜 마감 ${b.hot.length}개 · ${esc(b.hot[0].title || b.hot[0].raw)}</button>` : '';
+  return `<div class="mode-row">
+    <div class="mode-seg" role="group" aria-label="모드">${['work', 'side'].map((k) => `<button data-mode="${k}" class="${m === k ? 'on' : ''}">${k === 'work' ? '회사' : '개인'}</button>`).join('')}</div>
+    <span class="mode-sub mono">${sub}</span>
+    <button class="btn sm mode-out" data-action="checkout">${m === 'work' ? '퇴근' : '하루 닫기'}</button>
+  </div>${hidden || hot ? `<div class="mode-row2">${hot}${hidden}</div>` : ''}`;
 }
 
 function syncInfo() {
@@ -288,6 +378,7 @@ function render() {
   $('#today-label').textContent = `${pad(d.getMonth() + 1)}.${pad(d.getDate())} ${WD[d.getDay()]} · ${pad(d.getHours())}:${pad(d.getMinutes())}`;
   $('#n-today').textContent = b.todayL.length;
   $('#n-late').textContent = b.late.length;
+  $('#l-late-label').textContent = b.myTurn.length ? `내 차례 ${b.myTurn.length} · 밀림 ${b.late.length - b.myTurn.length}` : '밀리는 요청';
   $('#n-inbox').textContent = b.inbox.length;
   $$('[data-count="inbox"]').forEach((el) => (el.textContent = b.inbox.length || ''));
 
@@ -307,7 +398,7 @@ function render() {
     f.innerHTML = `<span class="k">지금 까먹고 있는 것 같아요.</span>
       <button class="t" data-act="edit">${esc(pick.i.title || pick.i.raw)}</button>
       <span class="m">${[pick.i.kind === 'requested' && pick.i.person ? '→ ' + esc(pick.i.person) : pick.i.person ? esc(pick.i.person) + ' 요청' : '', pick.i.arena ? esc(pick.i.arena) : '', esc(pick.why)].filter(Boolean).join(' · ')}</span>
-      <div class="row2">${pick.i.kind === 'requested' ? '<button class="b1" data-act="nudge-person">재촉 문구</button>' : '<button class="b1" data-act="done">쳐냈다</button>'}<button class="b2" data-act="tomorrow">내일 아침으로</button></div>`;
+      <div class="row2">${pick.i.kind === 'requested' ? (pick.i.ball === 'me' ? '<button class="b1" data-act="ball-them">답하고 넘겼음</button>' : '<button class="b1" data-act="nudge-person">재촉 문구</button>') : '<button class="b1" data-act="done">쳐냈다</button>'}<button class="b2" data-act="tomorrow">내일 아침으로</button></div>`;
   } else {
     f.className = 'focus calm'; delete f.dataset.id;
     f.innerHTML = `<span class="k">지금은 밀린 게 없어요.</span><span class="t" style="font-size:16px">수신함 ${b.inbox.length}개 · 진행 중 ${b.active.length}개</span>`;
@@ -332,20 +423,17 @@ function render() {
     : '<p class="empty">받은 요청이 없어요.</p>';
 
   $('#c-requested').textContent = b.requested.length || '';
-  $('#l-requested').innerHTML = b.requested.map((i) => {
-    const st = requestedState(i);
-    const right = st.cls === 'green' ? `<span class="tag green">${st.text}${i.due ? ' · ' + fmtDate(i.due) : ''}</span>` : `<span class="tag ${st.cls}">${st.text}</span><button class="nudge-btn" data-act="nudge-person">재촉</button>`;
-    return rowHTML(i, { arrow: true, noCheck: false, dim: true, right });
-  }).join('') || emptyLi('보낸 요청이 없어요.');
+  $('#l-requested').innerHTML = requestedHTML(b);
 
-  const inboxSorted = [...b.inbox].sort((x, y) => (y.ai_suggested - x.ai_suggested) || y.created_at.localeCompare(x.created_at));
-  const inboxHTML = inboxSorted.map(inboxCardHTML).join('') || '<p class="empty">수신함이 비었어요.</p>';
-  $('#l-inbox').innerHTML = inboxHTML; $('#l-inbox-side').innerHTML = inboxHTML;
+  const ih = inboxHTML(b.inbox);
+  $('#l-inbox').innerHTML = ih; $('#l-inbox-side').innerHTML = ih;
   $('#c-inbox').textContent = b.inbox.length || ''; $('#c-inbox-side').textContent = b.inbox.length || '';
-  const ready = b.inbox.filter((i) => i.ai_suggested).length;
-  $('#inbox-sub').textContent = `정리 완료 ${ready}개 · 정리 대기 ${b.inbox.length - ready}개 · Claude가 매시 17분에 정리`;
-  $('#confirm-all').hidden = !ready; $('#confirm-all').textContent = `정리된 ${ready}개 모두 확정`;
+  const ready = b.inbox.filter((i) => i.ai_suggested);
+  const sureN = ready.filter((i) => i.ai_confidence === 'high').length;
+  $('#inbox-sub').textContent = `확실 ${sureN} · 확인 필요 ${ready.length - sureN} · 정리 대기 ${b.inbox.length - ready.length} · 매시 17분 정리`;
   $('#sync-mini').textContent = '';
+  $('#modebar').innerHTML = modebarHTML(b);
+  $('#modebar').dataset.cur = state.mode;
 
   const all = state.items.filter((i) => i.status === 'active' && visible(i)).sort((a, c) => (a.due || '9999').localeCompare(c.due || '9999'));
   $('#c-all').textContent = all.length || '';
@@ -375,14 +463,19 @@ document.addEventListener('click', async (e) => {
   if (nodeBtn) { state.treeSel = state.treeSel === nodeBtn.dataset.node ? null : nodeBtn.dataset.node; renderTree(); return; }
   const arenaBtn = e.target.closest('[data-arena]');
   if (arenaBtn) { state.arena = arenaBtn.dataset.arena || null; render(); return; }
+  const modeBtn = e.target.closest('button[data-mode]');
+  if (modeBtn) { state.arena = null; await startSession(modeBtn.dataset.mode); return; }
   const actionBtn = e.target.closest('[data-action]');
   if (actionBtn) {
     const a = actionBtn.dataset.action;
     if (a === 'settings') openSettings();
     if (a === 'groups') openGroups();
     if (a === 'add-project') openProject();
+    if (a === 'sure-toggle') { state.sureOpen = !state.sureOpen; render(); }
+    if (a === 'checkout') openCheckout();
     if (a === 'confirm-all') {
-      const ids = state.items.filter((i) => i.status === 'inbox' && i.ai_suggested).map((i) => i.id);
+      const ids = state.items.filter((i) => i.status === 'inbox' && i.ai_suggested && i.ai_confidence === 'high').map((i) => i.id);
+      if (!ids.length) return;
       const { error } = await sb.from('items').update({ status: 'active' }).in('id', ids);
       if (error) toast('실패: ' + error.message); else { toast(`${ids.length}개 확정`); load(); }
     }
@@ -400,6 +493,8 @@ document.addEventListener('click', async (e) => {
   if (k === 'confirm') {
     await updateItem(it.id, { status: 'active', title: it.title || it.raw, kind: it.kind || 'mine' }); toast('확정했어요.');
   }
+  if (k === 'ball-me') { await updateItem(it.id, { ball: 'me', ball_at: new Date().toISOString(), ball_note: '직접 표시 · 답 확인하기' }); toast('내 차례로 옮겼어요.'); }
+  if (k === 'ball-them') { await updateItem(it.id, { ball: 'them', ball_at: new Date().toISOString(), ball_note: null }); toast('상대 차례로 넘겼어요. 오늘부터 다시 셉니다.'); }
   if (k === 'nudge-person') shareText(it.ai_note && it.ai_note.startsWith('재촉:') ? it.ai_note.slice(3).trim()
     : `${it.person ? it.person + '님, ' : ''}지난번 부탁드린 "${it.title || it.raw}" 진행 상황 한번 공유 부탁드려요.${it.due ? ` (기한 ${fmtDate(it.due)})` : ''} 감사합니다!`, '재촉 문구');
 });
@@ -510,6 +605,80 @@ function openSend(it) {
   });
 }
 
+/* ---------- 퇴근 · 하루 닫기 ---------- */
+const CLOSE_ACTS = [['done', '끝냄'], ['tomorrow', '내일로'], ['someday', '언젠가'], ['drop', '버리기']];
+function closeTargets(mode) {
+  const t = today();
+  return state.items.filter((i) => i.status === 'active' && i.kind !== 'requested' && inMode(i, mode) && !snoozed(i) && i.due && i.due <= t)
+    .sort((a, b) => (b.hard_due - a.hard_due) || a.due.localeCompare(b.due));
+}
+async function applyClose(it, act) {
+  const f = act === 'done' ? { status: 'done' } : act === 'tomorrow' ? { snooze_until: addDays(today(), 1) } : act === 'someday' ? { status: 'someday' } : { status: 'dropped' };
+  const { error } = await sb.from('items').update(f).eq('id', it.id);
+  if (error) { toast('실패: ' + error.message); return false; }
+  return true;
+}
+function openCheckout() {
+  const mode = state.mode;
+  const list = closeTargets(mode);
+  const stats = { done: 0, moved: 0 };
+  const count = (act) => { if (act === 'done') stats.done++; else stats.moved++; };
+  const title = mode === 'work' ? '회사 퇴근' : '하루 닫기';
+  if (!list.length) { finishClose(mode, stats); return; }
+  if (isWide()) {
+    openSheet(`<div style="display:flex;align-items:baseline;gap:8px"><h3>${title}</h3><span class="mono muted small">남은 ${MODE_LABEL[mode]} 일 ${list.length}개</span>
+        <button class="btn sm" id="cl-all" style="margin-left:auto">나머지 전부 내일로</button></div>
+      <ul class="list">${list.map((i) => `<li class="row close-row" data-cid="${i.id}"><span class="row-body"><span class="row-title">${esc(i.title || i.raw)}</span><span class="row-meta">${esc(metaLine(i).replace(/<[^>]+>/g, ''))} · ${dueText(i)}</span></span>
+        <span class="close-acts">${CLOSE_ACTS.map(([k, v]) => `<button class="btn sm" data-c="${k}">${v}</button>`).join('')}</span></li>`).join('')}</ul>
+      <button class="btn dark wide" id="cl-finish">${mode === 'work' ? '퇴근 완료' : '오늘 닫기 완료'}</button>`, (s) => {
+      const left = new Set(list.map((i) => i.id));
+      $$('[data-cid]', s).forEach((row) => $$('[data-c]', row).forEach((b) => b.addEventListener('click', async () => {
+        const it = list.find((x) => x.id === row.dataset.cid);
+        if (!left.has(it.id) || !(await applyClose(it, b.dataset.c))) return;
+        left.delete(it.id); count(b.dataset.c);
+        row.classList.add('closed'); $('.close-acts', row).innerHTML = `<span class="tag">${CLOSE_ACTS.find(([k]) => k === b.dataset.c)[1]}</span>`;
+      })));
+      $('#cl-all', s).addEventListener('click', async () => {
+        for (const id of [...left]) { const it = list.find((x) => x.id === id); if (await applyClose(it, 'tomorrow')) { left.delete(id); count('tomorrow'); const row = $(`[data-cid="${id}"]`, s); row.classList.add('closed'); $('.close-acts', row).innerHTML = '<span class="tag">내일로</span>'; } }
+      });
+      $('#cl-finish', s).addEventListener('click', () => finishClose(mode, stats));
+    });
+    return;
+  }
+  let idx = 0;
+  const draw = (s) => {
+    const it = list[idx];
+    $('#cl-body', s).innerHTML = `<div style="display:flex;align-items:baseline;gap:8px"><h3>${title}</h3><span class="mono muted small" style="margin-left:auto">${idx + 1} / ${list.length}</span></div>
+      <div class="cl-bar"><span style="width:${Math.round((idx / list.length) * 100)}%"></span></div>
+      <div class="cl-card"><span class="src">${esc(it.arena || '')} · ${it.hard_due ? '진짜 마감 ' : ''}${dueText(it)}</span><span class="sugg">${esc(it.title || it.raw)}</span>${it.person ? `<span class="muted small">${esc(KIND_LABEL[it.kind] || '')} · ${esc(it.person)}</span>` : ''}</div>
+      <div class="cl-acts">${CLOSE_ACTS.map(([k, v]) => `<button class="btn ${k === 'tomorrow' ? 'dark' : ''} ${k === 'drop' ? 'ghost' : ''}" data-c="${k}">${v}</button>`).join('')}</div>
+      <button class="link" id="cl-stop" style="align-self:center">나머지는 그대로 두고 마치기</button>`;
+    $$('[data-c]', s).forEach((b) => b.addEventListener('click', async () => {
+      if (!(await applyClose(it, b.dataset.c))) return;
+      count(b.dataset.c); idx++;
+      if (idx >= list.length) finishClose(mode, stats); else draw(s);
+    }));
+    $('#cl-stop', s).addEventListener('click', () => finishClose(mode, stats));
+  };
+  openSheet('<div id="cl-body" style="display:flex;flex-direction:column;gap:14px"></div>', draw);
+}
+async function finishClose(mode, stats) {
+  const nowIso = new Date().toISOString();
+  const open = openSession();
+  if (open) await sb.from('work_sessions').update({ end_at: nowIso, closed_done: stats.done, closed_moved: stats.moved }).eq('id', open.id);
+  else await sb.from('work_sessions').insert({ mode, start_at: nowIso, end_at: nowIso, closed_done: stats.done, closed_moved: stats.moved });
+  await load();
+  const t = today(), tm = addDays(t, 1);
+  const doneToday = state.items.filter((i) => i.status === 'done' && inMode(i, mode) && i.done_at && ymdOf(i.done_at) === t).length;
+  const tomorrowN = state.items.filter((i) => i.status === 'active' && i.kind !== 'requested' && inMode(i, mode) && i.due && i.due <= tm).length;
+  openSheet(`<h3>${mode === 'work' ? '회사 퇴근' : '오늘 닫음'}</h3>
+    <div class="notice"><b>오늘 ${MODE_LABEL[mode]} 일 ${doneToday}개 쳐냈어요.</b>내일은 ${tomorrowN}개로 시작해요.${mode === 'work' ? ' 회사 일은 내일 아침까지 숨길게요. 진짜 마감만 빨간 줄로 남겨 둡니다.' : ''}</div>
+    ${mode === 'work' ? '<div class="two"><button class="btn dark" id="cl-side">개인 프로젝트 출근</button><button class="btn" id="cl-end">오늘은 끝</button></div>' : '<button class="btn dark wide" id="cl-end">잘 자요</button>'}`, (s) => {
+    $('#cl-side', s)?.addEventListener('click', async () => { closeSheet(); await startSession('side'); });
+    $('#cl-end', s).addEventListener('click', closeSheet);
+  });
+}
+
 /* ---------- 설정 ---------- */
 function openSettings() {
   const t = getTheme();
@@ -602,7 +771,7 @@ function openProject() {
 
 /* ---------- 내보내기 ---------- */
 async function exportAll() {
-  const [a, g, pr] = await Promise.all([sb.from('items').select('*').order('created_at'), sb.from('request_groups').select('*'), sb.from('projects').select('*')]);
+  const [a, g, pr, ws] = await Promise.all([sb.from('items').select('*').order('created_at'), sb.from('request_groups').select('*'), sb.from('projects').select('*'), sb.from('work_sessions').select('*').order('start_at')]);
   if (a.error) { toast('내보내기 실패: ' + a.error.message); return; }
   const stamp = today();
   const dl = (name, text, type) => {
@@ -610,8 +779,8 @@ async function exportAll() {
     const el = document.createElement('a'); el.href = url; el.download = name; document.body.appendChild(el); el.click(); el.remove();
     setTimeout(() => URL.revokeObjectURL(url), 2000);
   };
-  dl(`kkamuk-${stamp}.json`, JSON.stringify({ exported_at: new Date().toISOString(), items: a.data, request_groups: g.data || [], projects: pr.data || [] }, null, 2), 'application/json');
-  const cols = ['created_at', 'status', 'kind', 'arena', 'title', 'person', 'due', 'hard_due', 'source', 'raw', 'ai_note', 'done_at'];
+  dl(`kkamuk-${stamp}.json`, JSON.stringify({ exported_at: new Date().toISOString(), items: a.data, request_groups: g.data || [], projects: pr.data || [], work_sessions: ws.data || [] }, null, 2), 'application/json');
+  const cols = ['created_at', 'status', 'kind', 'arena', 'title', 'person', 'due', 'hard_due', 'source', 'raw', 'ai_note', 'ai_confidence', 'ai_check', 'ball', 'ball_note', 'done_at'];
   const cell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
   const csv = '﻿' + [cols.join(','), ...a.data.map((r) => cols.map((c) => cell(r[c])).join(','))].join('\n');
   dl(`kkamuk-${stamp}.csv`, csv, 'text/csv');

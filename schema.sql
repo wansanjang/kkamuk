@@ -85,3 +85,25 @@ create policy "own projects" on public.projects for all to authenticated
 grant select, insert, update, delete on public.projects to authenticated;
 alter table public.items add column if not exists project_id uuid references public.projects(id) on delete set null;
 alter table public.items add column if not exists parent_id uuid references public.items(id) on delete cascade;
+
+-- v0.5 (2026-12-05): 수신함 확신도 · 보낸 요청 공 위치 · 회사/개인 출퇴근
+alter table public.items add column if not exists ai_confidence text check (ai_confidence in ('high','low'));
+alter table public.items add column if not exists ai_check text;
+alter table public.items add column if not exists ball text check (ball in ('me','them'));
+alter table public.items add column if not exists ball_note text;
+alter table public.items add column if not exists ball_at timestamptz;
+
+create table if not exists public.work_sessions (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  mode text not null check (mode in ('work','side')),
+  start_at timestamptz not null default now(),
+  end_at timestamptz,
+  closed_done int not null default 0,
+  closed_moved int not null default 0
+);
+create index if not exists work_sessions_user_idx on public.work_sessions (user_id, start_at desc);
+alter table public.work_sessions enable row level security;
+create policy "own sessions" on public.work_sessions for all to authenticated
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+grant select, insert, update, delete on public.work_sessions to authenticated;
