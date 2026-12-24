@@ -14,7 +14,7 @@ if(d)document.documentElement.setAttribute('data-theme','dark');})();
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap">
-<link rel="stylesheet" href="styles.css?v=11">
+<link rel="stylesheet" href="styles.css?v=12">
 </head>
 <body>
 
@@ -60,6 +60,8 @@ if(d)document.documentElement.setAttribute('data-theme','dark');})();
       <label class="pc-capture"><span class="kbd">N</span><input id="pc-input" type="text" placeholder="까먹기 전에 던져 넣기 — Enter" aria-label="할 일 넣기"></label>
     </div>
     <nav class="arenas" id="arenas"></nav>
+
+    <section class="sec" id="sec-picks"><h2>오늘 3개 <span class="c" id="c-picks"></span></h2><ul class="list" id="l-picks"></ul></section>
 
     <section class="focus" id="focus"></section>
 
@@ -117,9 +119,9 @@ if(d)document.documentElement.setAttribute('data-theme','dark');})();
 <div id="toast" class="toast" hidden></div>
 
 <p id="boot-msg" style="padding:24px;font-family:sans-serif;color:#8B95A1">불러오는 중…</p>
-<script src="vendor/supabase.js?v=11"></script>
-<script src="config.js?v=11"></script>
-<script type="module" src="app.js?v=11"></script>
+<script src="vendor/supabase.js?v=12"></script>
+<script src="config.js?v=12"></script>
+<script type="module" src="app.js?v=12"></script>
 <script>setTimeout(function(){var m=document.getElementById("boot-msg");if(m&&document.getElementById("login").hidden&&document.getElementById("app").hidden){m.textContent="앱을 불러오지 못했어요. 새로고침(Ctrl+Shift+R)해 보시고, 그래도 안 되면 다른 브라우저에서 열어 주세요.";}},8000);</script>
 </body>
 </html>

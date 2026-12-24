@@ -107,3 +107,7 @@ alter table public.work_sessions enable row level security;
 create policy "own sessions" on public.work_sessions for all to authenticated
   using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
 grant select, insert, update, delete on public.work_sessions to authenticated;
+
+-- v0.6 (2026-12-24): 오늘 3개. 고른 날짜와 순서만 저장하고, 날짜가 바뀌면 화면에서 저절로 비워진다
+alter table public.items add column if not exists picked_on date;
+alter table public.items add column if not exists pick_slot smallint check (pick_slot between 1 and 3);

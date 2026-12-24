@@ -20,7 +20,7 @@ const WORK_ARENAS = cfg.workArenas || ['편한가'];
 const MODE_LABEL = { work: '회사', side: '개인 프로젝트' };
 const isWide = () => matchMedia('(min-width:1200px)').matches;
 function inMode(it, mode) { if (!it.arena) return true; return mode === 'work' ? WORK_ARENAS.includes(it.arena) : !WORK_ARENAS.includes(it.arena); }
-function autoMode() { const d = new Date(); const wd = d.getDay(); const h = d.getHours(); return wd >= 1 && wd <= 5 && h >= 9 && h < 19 ? 'work' : 'side'; }
+function autoMode() { const d = new Date(); const wd = d.getDay(); const h = d.getHours(); return wd >= 1 && wd <= 5 && h >= 5 && h < 19 ? 'work' : 'side'; }
 function todaySessions() { const t = today(); return state.sessions.filter((s) => ymd(new Date(s.start_at)) === t); }
 function openSession() { return todaySessions().find((s) => !s.end_at) || null; }
 function resolveMode() {
@@ -243,6 +243,36 @@ function buckets() {
   const hot = other.filter((i) => i.kind !== 'requested' && i.hard_due && i.due && i.due <= t);
   return { todayL, laterL, received, requested, myTurn, theirTurn, late, inbox, active, hiddenN: other.length, hot };
 }
+/* ---------- 오늘 3개 ---------- */
+// picked_on = 고른 날, pick_slot = 순서(1~3). 날짜가 바뀌면 저절로 비워진다. 페이퍼도 이 두 칸을 읽는다.
+const PICK_MAX = 3;
+const isPicked = (it) => it.picked_on === today() && (it.status === 'done' || (it.status === 'active' && !snoozed(it)));
+function todayPicks() { return state.items.filter(isPicked).sort((a, b) => (a.pick_slot || 9) - (b.pick_slot || 9)); }
+async function togglePick(it) {
+  if (isPicked(it)) { if (await updateItem(it.id, { picked_on: null, pick_slot: null })) toast('오늘 3개에서 뺐어요.'); return; }
+  const picks = todayPicks();
+  if (picks.length >= PICK_MAX) { toast('3개가 다 찼어요. 하나를 빼고 넣어 주세요.'); return; }
+  const slot = [1, 2, 3].find((n) => !picks.some((p) => p.pick_slot === n)) || PICK_MAX;
+  if (await updateItem(it.id, { picked_on: today(), pick_slot: slot })) toast(`오늘 3개에 넣었어요. (${picks.length + 1}/${PICK_MAX})`);
+}
+function picksHTML(picks) {
+  const rows = picks.map((i) => {
+    const done = i.status === 'done';
+    return `<li class="row ${done ? 'picked-done' : ''}" data-id="${i.id}">
+      ${done ? '<span class="check on" role="img" aria-label="끝냄"></span>' : '<button class="check" data-act="done" aria-label="완료"></button>'}
+      <button class="row-body" data-act="edit"><span class="row-title">${esc(i.title || i.raw)}</span></button>
+      ${done ? '' : '<button class="snz" data-act="pick">빼기</button>'}
+    </li>`;
+  }).join('');
+  const left = PICK_MAX - picks.length;
+  return rows + (left ? `<li class="empty">${picks.length ? `${left}개 더 고를 수 있어요.` : '아래 목록에서 별을 눌러 오늘 끝낼 3개를 골라 주세요.'}</li>` : '');
+}
+const STAR = '<svg width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-2.9-5.6 2.9 1.1-6.2L3 9.6l6.2-.9z"/></svg>';
+function pickBtnHTML(it) {
+  if (it.status !== 'active' || (it.kind === 'requested' && it.ball !== 'me')) return '';
+  const on = isPicked(it);
+  return `<button class="pick ${on ? 'on' : ''}" data-act="pick" aria-pressed="${on}" aria-label="오늘 3개${on ? '에서 빼기' : '에 넣기'}">${STAR}</button>`;
+}
 function arenaHealth(name) {
   const t = today();
   const its = state.items.filter((i) => i.arena === name && i.status === 'active');
@@ -280,7 +310,7 @@ function rowHTML(it, opts = {}) {
   return `<li class="row" data-id="${it.id}">
     ${opts.noCheck ? '' : `<button class="check ${opts.dim ? 'dim' : ''}" data-act="done" aria-label="완료"></button>`}
     <button class="row-body" data-act="edit"><span class="row-title">${esc(it.title || it.raw)}</span>${meta ? `<span class="row-meta">${meta}</span>` : ''}</button>
-    ${opts.right ?? dt}
+    ${opts.right ?? dt}${pickBtnHTML(it)}
   </li>`;
 }
 const emptyLi = (t) => `<li class="empty">${t}</li>`;
@@ -352,7 +382,7 @@ function requestedHTML(b) {
 
 function modebarHTML(b) {
   const m = state.mode, how = state.modeHow, s = openSession();
-  const sub = s ? `${hm(s.start_at)} 출근` : how === 'auto' ? '자동 · 평일 9~19시는 회사' : how === 'after-work' ? '회사 퇴근함 · 회사 일 숨김' : '오늘 닫음';
+  const sub = s ? `${hm(s.start_at)} 출근` : how === 'auto' ? '자동 · 평일 5~19시는 회사' : how === 'after-work' ? '회사 퇴근함 · 회사 일 숨김' : '오늘 닫음';
   const hidden = b.hiddenN ? `<span class="mode-hidden">${MODE_LABEL[m === 'work' ? 'side' : 'work']} 일 ${b.hiddenN}개 숨김</span>` : '';
   const hot = b.hot.length ? `<button class="hotline" data-id="${b.hot[0].id}" data-act="edit">${m === 'work' ? '개인' : '회사'} 진짜 마감 ${b.hot.length}개 · ${esc(b.hot[0].title || b.hot[0].raw)}</button>` : '';
   return `<div class="mode-row">
@@ -405,6 +435,10 @@ function render() {
     f.className = 'focus calm'; delete f.dataset.id;
     f.innerHTML = `<span class="k">지금은 밀린 게 없어요.</span><span class="t" style="font-size:16px">수신함 ${b.inbox.length}개 · 진행 중 ${b.active.length}개</span>`;
   }
+
+  const picks = todayPicks();
+  $('#c-picks').textContent = `${picks.filter((i) => i.status === 'done').length}/${PICK_MAX}`;
+  $('#l-picks').innerHTML = picksHTML(picks);
 
   $('#c-today').textContent = b.todayL.length || '';
   $('#l-today').innerHTML = b.todayL.map((i) => rowHTML(i)).join('') || emptyLi('오늘 마감인 건 없어요.');
@@ -464,7 +498,7 @@ function renderGreet() {
 function setView(v) {
   state.view = v;
   ['today', 'inbox', 'tree', 'all'].forEach((n) => ($('#view-' + n).hidden = n !== v));
-  $('#focus').hidden = v !== 'today';
+  $('#focus').hidden = v !== 'today'; $('#sec-picks').hidden = v !== 'today';
   $('.headrow .summary').hidden = v !== 'today'; $('#arenas').hidden = v === 'inbox';
   renderGreet();
   $$('[data-view]').forEach((b) => b.classList.toggle('active', b.dataset.view === v));
@@ -506,6 +540,7 @@ document.addEventListener('click', async (e) => {
   const k = act.dataset.act;
   if (k === 'done') { act.style.background = 'var(--ink)'; await updateItem(it.id, { status: 'done' }); toast('쳐냈습니다.'); }
   if (k === 'tomorrow') { await updateItem(it.id, { snooze_until: addDays(today(), 1) }); toast('내일 아침에 다시 보여 드릴게요.'); }
+  if (k === 'pick') await togglePick(it);
   if (k === 'edit') openEdit(it);
   if (k === 'drop') { await updateItem(it.id, { status: 'dropped' }); toast('버렸어요.'); }
   if (k === 'confirm') {

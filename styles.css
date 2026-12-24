@@ -112,6 +112,11 @@ em{font-style:normal;color:var(--act)}
 .tag:empty{display:none}
 .tag.red{color:var(--signal-ink);background:var(--signal-bg)} .tag.amber{color:var(--amber);background:var(--amber-bg)} .tag.green{color:var(--green);background:var(--green-bg)}
 .t-red{color:var(--signal)} .t-amber{color:var(--amber)}
+.pick{flex-shrink:0;width:36px;height:36px;margin:0 -8px 0 -6px;padding:8px;color:var(--faint)} .pick svg{display:block;fill:none}
+.pick:hover{color:var(--act)} .pick.on{color:var(--act)} .pick.on svg{fill:currentColor}
+.check.on{background:var(--act);border-color:var(--act)} .check.on::after{border-color:#fff}
+.picked-done .row-title{color:var(--muted);text-decoration:line-through}
+#sec-picks{margin-bottom:12px} #sec-picks .empty{padding:10px 0 12px}
 .snz{color:var(--act);font-size:13px;font-weight:600;padding:6px 2px;white-space:nowrap}
 .nudge-btn{font-size:13px;font-weight:700;color:var(--ink2);background:var(--soft);border-radius:10px;padding:8px 11px;white-space:nowrap}
 .path{color:var(--muted)}
