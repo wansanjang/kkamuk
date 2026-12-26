@@ -1,6 +1,6 @@
 // 앱 화면 파일만 저장해 두고, 데이터는 항상 서버에서 가져온다.
-const CACHE = 'kkamuk-v11';
-const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'config.js', 'manifest.webmanifest', 'icons/icon-192.png', 'vendor/supabase.js'];
+const CACHE = 'kkamuk-v12';
+const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'stand.js', 'config.js', 'manifest.webmanifest', 'icons/icon-192.png', 'vendor/supabase.js'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL))); self.skipWaiting(); });
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))));
