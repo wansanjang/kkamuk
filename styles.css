@@ -330,3 +330,60 @@ em{font-style:normal;color:var(--act)}
   .main{padding:12px 24px 110px}
   .toast{bottom:90px}
 }
+
+/* 거치대 모드 — 약 70cm 거리에서 읽는 크기. 화면 하나에 다 들어오고 스크롤하지 않는다 */
+.standing body{overflow:hidden}
+.standing .app{display:none}
+.stand{position:fixed;inset:0;z-index:5;background:var(--paper);display:flex;flex-direction:column;gap:14px;
+  padding:calc(20px + env(safe-area-inset-top)) 28px calc(12px + env(safe-area-inset-bottom));user-select:none;-webkit-user-select:none}
+.st-head{display:flex;justify-content:space-between;align-items:center;gap:16px}
+.st-clock{display:flex;align-items:baseline;gap:18px;flex-wrap:wrap}
+#st-time{font-size:72px;font-weight:800;line-height:1;letter-spacing:-2px;font-variant-numeric:tabular-nums}
+#st-date{font-size:26px;font-weight:700;color:var(--ink2)}
+.st-ctl{display:flex;gap:10px;flex-shrink:0}
+.st-ctl .btn{font-size:18px;padding:16px 22px}
+.st-ctl .btn:not(.dark){background:var(--card)}
+.st-nums{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:var(--card);border-radius:24px;padding:16px 12px}
+.st-nums>div{display:flex;align-items:baseline;justify-content:center;gap:12px}
+.st-nums .n{font-size:52px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
+.st-nums .n.amber{color:var(--amber)}
+.st-nums .l{font-size:20px;font-weight:600;color:var(--ink2);white-space:nowrap}
+.st-grid{flex:1;min-height:0;display:grid;grid-template-columns:1.15fr 1fr;grid-template-rows:repeat(2,minmax(0,1fr));gap:14px}
+.st-main{grid-row:1/3}
+.st-sec{background:var(--card);border-radius:24px;padding:20px 24px 14px;display:flex;flex-direction:column;min-width:0;min-height:0}
+.st-sec h2{margin:0 0 6px;font-size:22px;font-weight:800;word-break:keep-all}
+.st-sec h2 small{font-size:16px;font-weight:600;color:var(--muted);margin-left:6px}
+.st-list{list-style:none;margin:0;padding:0;flex:1;min-height:0;overflow:hidden}
+.st-list li{display:flex;align-items:center;gap:16px;padding:11px 0}
+.st-b{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.st-t{font-size:25px;font-weight:700;line-height:1.3;word-break:keep-all;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.st-m{font-size:17px;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.st-list .tag{font-size:18px;padding:7px 11px;border-radius:9px}
+.st-list .st-empty{font-size:20px;color:var(--ink2)}
+.st-more{margin:0;font-size:17px;font-weight:700;color:var(--ink2)}
+.st-more:empty{display:none}
+.st-foot{display:flex;align-items:center;gap:6px 16px;font-size:15px;color:var(--ink2);min-height:32px}
+#st-warn{font-weight:700;color:var(--signal-ink)}
+#st-awake{margin-right:auto}
+#st-warn:empty{display:none}
+.st-foot .link{font-size:15px;padding:8px}
+.covered .st-grid{visibility:hidden}
+@media (orientation:portrait){
+  .st-grid{grid-template-columns:minmax(0,1fr);grid-template-rows:1.5fr 1fr 1fr}
+  .st-main{grid-row:auto}
+}
+/* 작은 태블릿·폰 */
+@media (max-width:759px),(max-height:700px){
+  .stand{padding:calc(12px + env(safe-area-inset-top)) 14px calc(8px + env(safe-area-inset-bottom));gap:10px}
+  #st-time{font-size:44px} #st-date{font-size:17px}
+  .st-ctl .btn{font-size:14px;padding:11px 13px}
+  .st-nums{padding:12px 4px;border-radius:18px} .st-nums .n{font-size:30px} .st-nums .l{font-size:13px}
+  .st-nums>div{gap:6px}
+  .st-sec{padding:14px 16px 10px;border-radius:18px} .st-sec h2{font-size:17px} .st-sec h2 small{font-size:13px}
+  .st-list li{padding:7px 0} .st-t{font-size:18px} .st-m{font-size:14px} .st-list .tag{font-size:14px}
+  .st-foot{flex-wrap:wrap;font-size:13px}
+}
+@media (max-width:759px){
+  .st-nums>div{flex-direction:column;align-items:center}
+  .st-head{align-items:flex-start} .st-ctl{flex-direction:column;gap:6px}
+}

@@ -6,3 +6,4 @@
 - 데이터: Supabase (`schema.sql`)
 - AI 정리: Claude 예약 작업이 매시간 수신함(`status = 'inbox'`)을 정리해 `title·kind·person·arena·due·hard_due`를 채우고 `ai_suggested = true`로 표시한다. 사람은 앱에서 확정만 한다.
 - 설정: `config.js`에 Supabase URL과 anon 키.
+- 거치대 모드: 설정 → "거치대 모드 켜기"(또는 `?view=stand`). 한 번 켜면 그 기기는 다시 열어도 거치대 화면으로 시작한다. 읽기 전용이고, 이름과 개인 프로젝트 제목은 기본으로 가린다(`stand.js`).

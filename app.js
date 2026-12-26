@@ -1,3 +1,5 @@
+import { createStand, isStandOn } from './stand.js?v=12';
+
 const { createClient } = window.supabase;
 
 const cfg = window.KKAMUK_CONFIG || {};
@@ -115,7 +117,7 @@ async function boot() {
   });
 }
 const hideBoot = () => { const m = document.getElementById('boot-msg'); if (m) m.remove(); };
-function showLogin() { hideBoot(); $('#login').hidden = false; $('#app').hidden = true; }
+function showLogin() { hideBoot(); stand.hide(); $('#login').hidden = false; $('#app').hidden = true; }
 $('#login-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const f = new FormData(e.target);
@@ -134,6 +136,8 @@ async function start(user) {
   state.user = user; hideBoot();
   $('#login').hidden = true; $('#app').hidden = false;
   const v = new URLSearchParams(location.search).get('view');
+  if (isStandOn() || v === 'stand') stand.open();
+  if (v === 'stand') history.replaceState(null, '', location.pathname);
   await handleShareParams();
   if (v === 'inbox') { history.replaceState(null, '', location.pathname); setView('inbox'); }
   await load();
@@ -155,6 +159,7 @@ async function loadInner() {
   ]);
   if (a.error) { showLoadError(a.error.message); return; }
   hideLoadError();
+  state.loadedAt = Date.now();
   state.items = a.data || []; state.groups = g.data || []; state.projects = pr.data || []; state.sessions = ws.data || [];
   const m = resolveMode(); state.mode = m.mode; state.modeHow = m.how;
   render();
@@ -225,9 +230,9 @@ function requestedState(it) {
   if (age >= 3) return { cls: 'amber', text: `${age}일째` };
   return { cls: 'green', text: age ? `${age}일째` : '오늘 보냄' };
 }
-function buckets() {
+function buckets(vis = visible) {
   const t = today();
-  const active = state.items.filter((i) => i.status === 'active' && visible(i));
+  const active = state.items.filter((i) => i.status === 'active' && vis(i));
   const meLike = active.filter((i) => i.kind !== 'requested' && !snoozed(i));
   const sortDue = (a, b) => (a.due || '9999').localeCompare(b.due || '9999');
   const todayL = meLike.filter((i) => i.due && i.due <= t).sort((a, b) => (b.hard_due - a.hard_due) || sortDue(a, b));
@@ -372,6 +377,17 @@ function syncInfo() {
   });
 }
 
+const groupIndex = (it) => state.groups.findIndex((g) => (g.match_people || []).some((p) => p && it.person && it.person.includes(p)));
+
+/* ---------- 거치대 모드 ---------- */
+const stand = createStand({
+  state, load, buckets, esc, dueText, requestedState, syncInfo, today, daysBetween, ymdOf,
+  arenas: ARENAS,
+  isWork: (it) => !it.arena || WORK_ARENAS.includes(it.arena),
+  groupOf: (it) => state.groups[groupIndex(it)]?.name,
+  setTheme: applyTheme,
+});
+
 function render() {
   const b = buckets();
   const d = new Date();
@@ -411,10 +427,12 @@ function render() {
   $('#c-later').textContent = b.laterL.length || '';
   $('#l-later').innerHTML = b.laterL.map((i) => rowHTML(i, { dim: true, right: `${i.due ? `<span class="tag">${dueText(i)}</span>` : ''}<button class="snz" data-act="tomorrow">내일로 →</button>` })).join('') || emptyLi('없어요.');
 
+  stand.render();
+
   const groups = state.groups.map((g) => ({ name: g.name, items: [] }));
   const other = {};
   for (const it of b.received) {
-    const gi = state.groups.findIndex((g) => (g.match_people || []).some((p) => p && it.person && it.person.includes(p)));
+    const gi = groupIndex(it);
     if (gi >= 0) groups[gi].items.push(it);
     else { const k = it.person || (it.source === 'notion' ? '노션 회의록' : '요청자 미정'); (other[k] = other[k] || []).push(it); }
   }
@@ -705,11 +723,13 @@ function openSettings() {
     <div><p class="small muted" style="margin:0 0 6px">화면 모드</p>
       <div class="seg" id="st-theme">${[['auto', '자동'], ['light', '라이트'], ['dark', '다크']].map(([k, v]) => `<button data-t="${k}" class="${k === t ? 'on' : ''}">${v}</button>`).join('')}</div></div>
     <div class="notice"><b>연결 상태</b>${si.map((x) => `${x.label}: ${x.last ? '마지막 ' + new Date(x.last).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '아직 가져온 것 없음'}${x.n ? ` · 오늘 ${x.n}건` : ''}`).join('<br>')}<br>Claude가 매일 7~23시 매시 17분에 가져와 정리합니다.</div>
+    <button class="btn dark wide" id="st-stand">거치대 모드 켜기 — 세워 두고 보는 화면</button>
     <button class="btn wide" id="st-groups">요청자 그룹 편집</button>
     <button class="btn wide" id="st-export">내 기록 전체 내보내기 (JSON·CSV)</button>
     <button class="btn wide" id="st-reload">새로고침</button>
     <button class="btn ghost wide" id="st-logout">로그아웃 · ${esc(state.user?.email || '')}</button>`, (s) => {
     $$('#st-theme button', s).forEach((b) => b.addEventListener('click', () => { applyTheme(b.dataset.t); $$('#st-theme button', s).forEach((x) => x.classList.toggle('on', x === b)); }));
+    $('#st-stand', s).addEventListener('click', () => { closeSheet(); stand.open(); });
     $('#st-groups', s).addEventListener('click', openGroups);
     $('#st-export', s).addEventListener('click', exportAll);
     $('#st-reload', s).addEventListener('click', () => { closeSheet(); load(); });
